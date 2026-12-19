@@ -111,6 +111,7 @@ test('file-backed resume uses last real Omega checkpoint, not a reconstructed st
     new IncidentService(first),
     'resume',
     'date-mismatch',
+    { dateFixture: 'legacy-v1-only' },
   ))!;
   const model = scripted();
   expect(

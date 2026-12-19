@@ -10,14 +10,18 @@ import { openWarehouse } from '../src/warehouse.ts';
 test('subsecond epochs stay unique, rotate real failures and load consecutive cohorts', async () => {
   const db = openWarehouse(':memory:');
   const calls: string[] = [];
-  const scheduler = new NightWatchScheduler(db, {
-    execute: async (runId, incident) => {
-      expect(incident.runId).toBe(runId);
-      calls.push(runId);
-      return 'ESCALATED';
+  const scheduler = new NightWatchScheduler(
+    db,
+    {
+      execute: async (runId, incident) => {
+        expect(incident.runId).toBe(runId);
+        calls.push(runId);
+        return 'ESCALATED';
+      },
+      resume: async () => 'ESCALATED',
     },
-    resume: async () => 'ESCALATED',
-  });
+    { dateFixture: 'legacy-v1-only' },
+  );
   try {
     const first = await scheduler.tick(1, '2026-01-01T00:00:00.000Z');
     expect(await scheduler.tick(1, '2026-01-01T00:00:00.000Z')).toBeUndefined();
@@ -66,11 +70,15 @@ test('reopen resumes incomplete checkpoint before allocating a new epoch without
   };
   try {
     const watch = new NightWatch(db, { testProvider: provider });
-    const paused = new NightWatchScheduler(db, {
-      execute: (runId, incident) =>
-        watch.execute(runId, incident, { pauseAfter: 'Diagnostic' }),
-      resume: (runId) => watch.resume(runId),
-    });
+    const paused = new NightWatchScheduler(
+      db,
+      {
+        execute: (runId, incident) =>
+          watch.execute(runId, incident, { pauseAfter: 'Diagnostic' }),
+        resume: (runId) => watch.resume(runId),
+      },
+      { dateFixture: 'legacy-v1-only' },
+    );
     expect(await paused.tick(1000, '2026-01-01T00:00:00Z')).toBeUndefined();
     expect(calls).toBe(2);
     const original = db
@@ -81,6 +89,7 @@ test('reopen resumes incomplete checkpoint before allocating a new epoch without
     const scheduler = new NightWatchScheduler(
       db,
       new NightWatch(db, { testProvider: provider }),
+      { dateFixture: 'legacy-v1-only' },
     );
     expect(await scheduler.tick(1000, '2026-01-01T00:01:00Z')).toBe(original);
     expect(calls).toBe(5);

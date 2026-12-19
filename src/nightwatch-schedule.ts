@@ -2,6 +2,14 @@ import type { DatabaseSync } from 'node:sqlite';
 import { planOmegaDurableTaskSchedule } from '@future-agi/omega-core';
 import { IncidentService } from './incidents.ts';
 import { NightWatch } from './nightwatch.ts';
+
+const terminalOutcomes = new Set([
+  'RESOLVED',
+  'ESCALATED',
+  'AWAITING_REMOTE_CHECKS',
+  'VERIFIED',
+  'PR_CREATED',
+]);
 import { runScenario, scenarios } from './scenarios.ts';
 import type { Scenario } from './scenarios.ts';
 import { generateBatch } from './synthetic.ts';
@@ -23,7 +31,13 @@ export class NightWatchScheduler {
   private readonly incidents: IncidentService;
   private pending: Promise<string | undefined> | undefined;
 
-  constructor(db: DatabaseSync, workflow?: Workflow) {
+  private readonly fixtures: { dateFixture?: 'legacy-v1-only' | 'current' };
+  constructor(
+    db: DatabaseSync,
+    workflow?: Workflow,
+    fixtures: { dateFixture?: 'legacy-v1-only' | 'current' } = {},
+  ) {
+    this.fixtures = fixtures;
     this.db = db;
     this.workflow = workflow ?? new NightWatch(db);
     this.incidents = new IncidentService(db);
@@ -52,7 +66,7 @@ export class NightWatchScheduler {
 
   async resume(runId: string): Promise<string> {
     const outcome = await this.workflow.resume(runId);
-    if (['RESOLVED', 'ESCALATED'].includes(outcome))
+    if (terminalOutcomes.has(outcome))
       this.db
         .prepare(
           'UPDATE nightwatch_schedule_epochs SET completed=1 WHERE run_id=?',
@@ -104,11 +118,13 @@ export class NightWatchScheduler {
       this.incidents,
       epoch.runId,
       epoch.scenario,
+      this.fixtures,
     );
-    if (!incident) throw new Error('Expected a recorded scenario incident');
     // execute must reopen the same durable workflow when this stable run id already exists.
-    const outcome = await this.workflow.execute(epoch.runId, incident);
-    if (!['RESOLVED', 'ESCALATED'].includes(outcome)) return undefined;
+    if (incident) {
+      const outcome = await this.workflow.execute(epoch.runId, incident);
+      if (!terminalOutcomes.has(outcome)) return undefined;
+    }
     this.db
       .prepare(
         'UPDATE nightwatch_schedule_epochs SET completed=1 WHERE epoch_id=?',

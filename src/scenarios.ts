@@ -2,28 +2,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { z } from 'zod';
-import { batchSchema, calendarDate, generateBatch } from './synthetic.ts';
+import { generateBatch } from './synthetic.ts';
+import { v2BatchSchema } from './input-adapter.ts';
+export { v2BatchSchema } from './input-adapter.ts';
 import { openWarehouse, runBatch } from './warehouse.ts';
 import { IncidentService } from './incidents.ts';
 import type { Disposition, Incident } from './incidents.ts';
-
-// An explicitly versioned upstream contract. The warehouse remains strict v1.
-const v2Date = z
-  .string()
-  .regex(/^\d{4}\/\d{2}\/\d{2}$/)
-  .refine(
-    (value) => calendarDate.safeParse(value.replaceAll('/', '-')).success,
-  );
-export const v2BatchSchema = batchSchema
-  .extend({
-    version: z.literal(2),
-    date: v2Date,
-    orders: z
-      .array(batchSchema.shape.orders.element.extend({ date: v2Date }))
-      .min(1),
-  })
-  .strict();
 
 export const scenarios = [
   'date-mismatch',
@@ -46,6 +30,8 @@ export async function runScenario(
   scenario: Scenario,
   options: {
     recoverSource?: boolean;
+    /** Explicit legacy rejection fixture, independent of the candidate policy. */
+    dateFixture?: 'legacy-v1-only' | 'current';
     sleep?: (ms: number) => Promise<void>;
   } = {},
 ): Promise<Incident | undefined> {
@@ -103,7 +89,13 @@ export async function runScenario(
             readFileSync(join(folder, 'missing-config.json'), 'utf8');
           if (scenario === 'source-unavailable')
             input = JSON.parse(readFileSync(sourcePath, 'utf8')) as unknown;
-          runBatch(db, input);
+          runBatch(
+            db,
+            input,
+            options.dateFixture === 'legacy-v1-only'
+              ? { datePolicy: 'v1-only' }
+              : {},
+          );
         },
         failure: () => {
           const audit = lastFailure(db);

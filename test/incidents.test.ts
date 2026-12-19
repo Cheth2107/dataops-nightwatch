@@ -25,6 +25,7 @@ test.each(scenarios)(
     const { db, service } = setup();
     const waits: number[] = [];
     const incident = await runScenario(service, 'test', scenario, {
+      dateFixture: 'legacy-v1-only',
       sleep: async (ms) => {
         waits.push(ms);
       },

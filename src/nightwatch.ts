@@ -13,6 +13,8 @@ import type {
   AgentWorkflowCheckpoint,
   AgentWorkflowStepResult,
 } from '@future-agi/omega-core';
+import { RemediationWorker } from './remediation.ts';
+import type { RemediationOutcome } from './remediation.ts';
 import { IncidentService } from './incidents.ts';
 import type { Incident } from './incidents.ts';
 
@@ -30,6 +32,7 @@ export const lifecycle = z.enum([
   'REMEDIATING',
   'VALIDATING',
   'VALIDATION_FAILED',
+  'AWAITING_REMOTE_CHECKS',
   'VERIFIED',
   'PR_CREATED',
   'RESOLVED',
@@ -86,7 +89,7 @@ const instructions = {
   Resolution:
     'Review the preceding diagnosis and suggest a disposition that follows the supplied policy.',
   Validation:
-    'Review observed validation and attempt evidence. No code candidate has been executed in this workflow.',
+    'Review observed validation and attempt evidence. A local candidate outcome, if present, is advisory evidence only. Remote quality gates and PR creation are never verified here.',
   Reporting:
     'Summarize the evidence for the handover and identify any unresolved work.',
 } satisfies Record<(typeof specialists)[number], string>;
@@ -127,13 +130,27 @@ export function remediationPolicy(
 export class NightWatch {
   private readonly db: DatabaseSync;
   private readonly testProvider: ModelProvider | undefined;
+  private readonly remediate: (
+    incident: Incident,
+  ) => Promise<RemediationOutcome>;
   private readonly pending = new Map<string, Promise<string>>();
   constructor(
     db: DatabaseSync,
-    options: { testProvider?: ModelProvider } = {},
+    options: {
+      testProvider?: ModelProvider;
+      remediation?: (incident: Incident) => Promise<RemediationOutcome>;
+    } = {},
   ) {
     this.db = db;
     this.testProvider = options.testProvider;
+    const worker = new RemediationWorker(db, {
+      root: process.cwd(),
+      executable: options.testProvider
+        ? undefined
+        : process.env['TIRION_EXECUTABLE'],
+    });
+    this.remediate =
+      options.remediation ?? ((incident) => worker.execute(incident));
     db.exec(`
       CREATE TABLE IF NOT EXISTS nw_runs (
         run TEXT PRIMARY KEY, incident INTEGER NOT NULL REFERENCES incidents(id),
@@ -243,6 +260,7 @@ export class NightWatch {
       );
     this.append(run, incident, 'Monitoring', 'DETECTED');
     const completed: AgentWorkflowStepResult[] = [];
+    const local: { outcome: RemediationOutcome } = { outcome: 'DISABLED' };
     const states: Handoff['state'][] = [
       'DIAGNOSING',
       'DIAGNOSED',
@@ -326,6 +344,16 @@ export class NightWatch {
           onTurnLimit: 'error',
           modelRetry: false,
         }),
+        stepHooks: {
+          // Omega awaits this typed host hook before scheduling any successor.
+          beforeNode: async (context) => {
+            if (context.node.id === 'Validation') {
+              local.outcome = await this.remediate(incident);
+              if (local.outcome === 'ESCALATED')
+                throw new Error('Remediation rejected');
+            }
+          },
+        },
         maxConcurrency: 1,
         maxSupersteps: 10,
         durability: 'sync',
@@ -365,7 +393,10 @@ export class NightWatch {
                 run,
                 incident,
                 agent,
-                states[specialists.indexOf(agent)]!,
+                agent === 'Reporting' &&
+                  local.outcome === 'AWAITING_REMOTE_CHECKS'
+                  ? 'AWAITING_REMOTE_CHECKS'
+                  : states[specialists.indexOf(agent)]!,
                 parsed,
               );
             }
@@ -406,9 +437,11 @@ export class NightWatch {
         result.status === 'waiting'
           ? 'WAITING'
           : result.status === 'succeeded'
-            ? remediationPolicy(incident) === 'resolved'
-              ? 'RESOLVED'
-              : 'ESCALATED'
+            ? local.outcome === 'AWAITING_REMOTE_CHECKS'
+              ? 'AWAITING_REMOTE_CHECKS'
+              : remediationPolicy(incident) === 'resolved'
+                ? 'RESOLVED'
+                : 'ESCALATED'
             : 'ESCALATED';
       if (result.status !== 'waiting' && result.status !== 'succeeded')
         this.append(run, incident, 'Validation', 'VALIDATION_FAILED');

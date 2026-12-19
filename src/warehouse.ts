@@ -1,10 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
-import {
-  arrivalDate,
-  batchId,
-  batchSchema,
-  identitySchema,
-} from './synthetic.ts';
+import { adaptInput } from './input-adapter.ts';
+import type { sourceDatePolicy } from './date-policy.ts';
+import { arrivalDate, batchId, identitySchema } from './synthetic.ts';
 import type { Batch } from './synthetic.ts';
 
 export function openWarehouse(path: string): DatabaseSync {
@@ -213,6 +210,7 @@ export function aggregateDailySales(db: DatabaseSync, batch: Batch): number {
 export function runBatch(
   db: DatabaseSync,
   input: unknown,
+  options: { datePolicy?: typeof sourceDatePolicy } = {},
 ): { batchId: string; replayed: boolean } {
   const identity = identitySchema.parse(input);
   const id = batchId(identity);
@@ -250,7 +248,7 @@ export function runBatch(
       inTransaction = false;
       return { batchId: id, replayed: true };
     }
-    const batch = batchSchema.parse(input);
+    const batch = adaptInput(input, options.datePolicy);
     check(
       batch.date === arrivalDate(batch.ordinal),
       'Batch date must match arrival ordinal',
