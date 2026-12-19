@@ -19,9 +19,12 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm run lint && npm test && npm run build"
+    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=lcov --coverage.include=src/**/*.ts"
   },
   "dependencies": {
+    "@future-agi/omega": "1.5.0",
+    "@future-agi/omega-core": "1.5.0",
     "express": "^5.1.0",
     "zod": "^4.1.0"
   },
@@ -29,10 +32,11 @@
     "@eslint/js": "^10.0.1",
     "@types/express": "^5.0.3",
     "@types/node": "^22.18.0",
+    "@vitest/coverage-v8": "5.1.2",
     "eslint": "^10.17.0",
     "prettier": "^3.6.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.76.0",
-    "vitest": "^3.2.4"
+    "vitest": "5.1.2"
   }
 }

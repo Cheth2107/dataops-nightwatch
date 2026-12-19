@@ -15,6 +15,8 @@ Environment on December 19, 2026: Node.js 26.13.1, npm 9.9.4 and Windows.
 | INT-01 | Ten real synthetic faults create durable incident records | Nine open incidents and one restored source after two attempts | Passed | `npm run incidents:demo -- --run local-scenario-check` |
 | INT-02 | Concurrent identical deliveries share execution | One attempt and one incident record | Passed | `test/incidents.test.ts` |
 | CI-01 | Clean CI installation and checks work on Node 22.18 | Linux GitHub Actions run succeeded on ETL baseline | Passed | [Actions run 50485179124](https://github.com/Cheth2107/dataops-nightwatch/actions/runs/50485179124) |
+| COV-01 | Full source scope included in LCOV generation | 35 tests passed and 86.10% line coverage on the incident baseline | Passed | `npm run coverage` |
+| DEP-01 | Verify replacement of vulnerable test dependencies | npm audit reported zero advisories after installing Vitest 5.1.2 | Passed | `npm audit --json` |
 | SHIFT-01 | Live, unattended application runs six hours | Qualifying run pending | Pending | No qualifying run artifacts exist yet |
 
 The Omega probes verify the installed framework using built-in or deterministic tools. Application-level agent, provider, crash recovery, runtime Tirion and SonarQube verification are pending.
