@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env src/server.ts",
+    "etl:demo": "node src/etl-demo.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "typecheck": "tsc --noEmit",
