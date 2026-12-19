@@ -9,4 +9,10 @@
 
 Setup and gate verification are pending. This guide does not record a successful analysis.
 
+To review an exact analyzed commit, set `SONAR_PROJECT_KEY` and optionally
+`SONAR_READ_TOKEN` in the ignored local `.env`, then run
+`npm run sonar:status -- --branch main --revision FULL_COMMIT_SHA`.
+The reader first matches the current branch analysis to the requested revision
+and then asks for that analysis ID's quality gate.
+
 [SonarQube Cloud and GitHub](https://docs.sonarsource.com/sonarqube-cloud/discovering-sonarcloud/integration-with-devops-platforms/github) · [TypeScript test coverage](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/test-coverage/javascript-typescript-test-coverage) · [Event rules](https://www.wemakedevs.org/hackathons/nightshift/rules)

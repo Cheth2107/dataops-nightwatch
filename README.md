@@ -71,16 +71,33 @@ The CLI prints stored incident receipts, not expected scenario labels.
 The database retains `incidents`, append-only `incident_attempts` and completed
 `incident_deliveries`. Repeating the same run and delivery returns the original
 incident without executing again; choose a new `--run` for another independent run.
-The typed `IncidentService` accepts an execution callback and failure context for
-later workflow integration, without implementing Omega or runtime Tirion.
+The typed `IncidentService` supplies durable execution and failure evidence to
+the Omega workflow.
 See the [incident contract](docs/ETL_CONTRACT.md#milestone-3-incident-contract)
 for retry, evidence and isolation semantics. Tests cover every scenario, durable
 replay, exhaustion, later clean arrival and redaction.
 
+## Scheduled Omega demonstration
+
+Set `OPENAI_API_KEY` in the ignored local `.env`, then run two scheduled
+synthetic epochs:
+
+```sh
+npm run omega:demo -- live nightwatch.sqlite 1000 2
+npm run report -- --db nightwatch.sqlite
+```
+
+Omega runs five specialists, passes structured decisions between them, and
+stores checkpoints and handoffs. The report command writes Markdown, HTML
+and JSON to a new directory under `reports/`. See
+[Omega setup and recovery](docs/OMEGA.md) for resume commands and current
+verification limits.
+
 ## Development and disclosure
 
-Tirion is the primary coding tool and wrote the application starter. Codex
-assisted with planning, local configuration, review, and verification.
+Tirion is the primary coding tool and authored the application starter, ETL,
+incident service and Omega implementation. Codex assisted with planning,
+configuration, integration, report rendering, review, and verification.
 
 See [CONTRIBUTING](CONTRIBUTING.md), [SECURITY](SECURITY.md), and the
 [MIT license](LICENSE).

@@ -20,7 +20,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run typecheck && npm run lint && npm test && npm run build",
-    "coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=lcov --coverage.include=src/**/*.ts"
+    "coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=lcov --coverage.include=src/**/*.ts",
+    "omega:demo": "node --env-file-if-exists=.env src/nightwatch-cli.ts",
+    "report": "node src/morning-report-cli.ts",
+    "sonar:status": "node --env-file-if-exists=.env src/sonar-status.ts"
   },
   "dependencies": {
     "@future-agi/omega": "1.5.0",
