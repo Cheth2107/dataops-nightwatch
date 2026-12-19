@@ -321,7 +321,7 @@ export class RemediationWorker {
           '--root',
           candidate,
         ],
-        root,
+        candidate,
         60000,
       );
       // Execute a protected host validator, NOT a candidate-generated script or npm lifecycle.
