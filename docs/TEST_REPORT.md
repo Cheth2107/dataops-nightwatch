@@ -12,6 +12,9 @@ Environment on December 19, 2026: Node.js 26.13.1, npm 9.9.4 and Windows.
 | ETL-01 | All three pipelines process three healthy cohorts | Seed 42 loaded 12 orders and produced three verified daily sales totals | Passed | `npm run etl:demo -- --seed 42 --batches 3 --db nightwatch.sqlite` |
 | ETL-02 | Repeating a healthy delivery preserves results | Rerun reported three replays and identical daily totals | Passed | Run ETL-01 twice against the same SQLite file |
 | ETL-03 | Invalid records and aggregation mismatches roll back atomically | Warehouse cases passed, including source schema rejection, relational checks and rollback | Passed | `test/warehouse.test.ts` |
+| INT-01 | Ten real synthetic faults create durable incident records | Nine open incidents and one restored source after two attempts | Passed | `npm run incidents:demo -- --run local-scenario-check` |
+| INT-02 | Concurrent identical deliveries share execution | One attempt and one incident record | Passed | `test/incidents.test.ts` |
+| CI-01 | Clean CI installation and checks work on Node 22.18 | Linux GitHub Actions run succeeded on ETL baseline | Passed | [Actions run 50485179124](https://github.com/Cheth2107/dataops-nightwatch/actions/runs/50485179124) |
 | SHIFT-01 | Live, unattended application runs six hours | Qualifying run pending | Pending | No qualifying run artifacts exist yet |
 
 The Omega probes verify the installed framework using built-in or deterministic tools. Application-level agent, provider, crash recovery, runtime Tirion and SonarQube verification are pending.

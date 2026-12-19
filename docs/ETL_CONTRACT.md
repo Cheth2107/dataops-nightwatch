@@ -1,8 +1,9 @@
 # Milestone 2: synthetic warehouse contract
 
 This is a local, synthetic-only vertical slice of PROJECT_PLAN and ARCHITECTURE.
-No external source, scheduler, incident engine, repair agent or Milestone 3 fault
-framework is implemented. The existing health server is unchanged.
+No external source, scheduler or repair agent is implemented. Milestone 3 adds
+local synthetic fault scenarios and durable incidents below. The existing health
+server is unchanged.
 
 ## Runtime and entry points
 
@@ -106,3 +107,43 @@ aggregation corruption rollback followed by retry. These are Milestone 2 integri
 tests, not Milestone 3 incident orchestration. Run `npm run check` and
 `npm run format:check` with the supervising tool; no test result is implied by this
 document.
+
+## Milestone 3 incident contract
+
+`IncidentService` in `src/incidents.ts` persists stable numeric incident IDs under
+unique `(runId, deliveryId)` keys. Its typed delivery callback executes actual
+work; its failure callback supplies the trusted disposition and pipeline/audit
+context. Calls must be serialized by the local caller (no distributed worker
+claim/lease protocol is implemented). Completed successful and failed deliveries
+are deduplicated on reopen. A new run/delivery identity represents a later arrival,
+not a silent correction of immutable RAW. Attempts are separate append-only rows;
+a recovered incident retains every failed attempt and its original identity.
+
+Incidents record UTC creation, severity, disposition, lifecycle status and outcome.
+Attempt rows record UTC execution time, observed Node/SQLite error codes (or a
+stable Zod/pipeline rejection category), rejecting pipeline, audit sequence and
+sanitized audit snapshot. Zod issue codes and SQLite numeric codes are retained,
+not arbitrary exception messages, file paths, field values or source JSON.
+Synthetic scenarios use isolated in-memory SQLite fixtures and temporary source
+files; these fixtures are removed after their sanitized evidence is durably copied
+to the incident database. RAW rollback/immutability semantics remain unchanged
+inside each fixture. Incident evidence does not claim that fixture audit IDs are
+global warehouse IDs; the run/delivery and snapshot identify their context.
+
+Only explicitly transient source failures with ENOENT, EAGAIN, EBUSY, ETIMEDOUT
+or ECONNRESET retry. Configuration ENOENT never retries. Default policy is three
+attempts with 10ms exponential backoff; validated limits are 1–5 attempts and
+0–1000ms base delay. The demo uses 1ms and creates a real source file after the
+first failed read. Exhaustion leaves an OPEN/REJECTED incident; later clean
+arrival under a new delivery can succeed independently. No source-data, code or
+configuration defect is automatically repaired or retried.
+
+The explicit upstream v2 contract (`v2BatchSchema`) permits only real calendar
+dates formatted YYYY/MM/DD and requires `version: 2`. This is deliberately not a
+warehouse input upgrade: strict v1 still rejects those dates and unknown fields.
+The observed compatibility failure is a code disposition, not corrupt upstream
+data. No coercion or relaxation of v1 numeric/date validation is introduced.
+Transformation failure uses a real SQLite aggregate-corruption trigger in its
+isolated fixture; all other source scenarios mutate real generated batches.
+Configuration/source scenarios attempt real file reads. Each fixture starts at
+ordinal zero, so one quarantined RAW delivery cannot block unrelated scenarios.

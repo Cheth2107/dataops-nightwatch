@@ -53,7 +53,29 @@ joins, stock and counts in one transaction. Failed attempts retain RAW and audit
 evidence without partial curated output. See [ETL input and evidence contracts](docs/ETL_CONTRACT.md)
 for layer tables, identity, replay limitations and later mutation boundaries.
 `test/warehouse.test.ts` supplies deterministic, reconciliation, replay and rollback
-tests. Milestone 3 incident orchestration is not implemented.
+tests.
+
+## Synthetic incidents (Milestone 3)
+
+```sh
+npm run incidents:demo -- --db incidents.sqlite --run demo-1
+```
+
+Runs ten genuine local failures: upstream v2 date incompatibility, numeric type,
+unique key, required value, schema drift, foreign key, payment count,
+SQL transformation reconciliation, missing configuration file and unavailable
+source file. The source appears after the first bounded retry; all other failures
+remain open. No external services, credentials or environment files are used.
+The CLI prints stored incident receipts, not expected scenario labels.
+
+The database retains `incidents`, append-only `incident_attempts` and completed
+`incident_deliveries`. Repeating the same run and delivery returns the original
+incident without executing again; choose a new `--run` for another independent run.
+The typed `IncidentService` accepts an execution callback and failure context for
+later workflow integration, without implementing Omega or runtime Tirion.
+See the [incident contract](docs/ETL_CONTRACT.md#milestone-3-incident-contract)
+for retry, evidence and isolation semantics. Tests cover every scenario, durable
+replay, exhaustion, later clean arrival and redaction.
 
 ## Development and disclosure
 
