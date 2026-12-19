@@ -21,6 +21,14 @@ Environment on December 19, 2026: Node.js 26.13.1, npm 9.9.4 and Windows.
 | OMEGA-02 | Reopen from Diagnostic checkpoint without double work | Remaining three agents executed, with one stored diagnosis and no duplicate cohort | Passed | `test/nightwatch-schedule.test.ts` |
 | REPORT-01 | Export actual persisted scenario evidence | Three formats agreed on ten incidents, nine open and one recovered | Passed | `npm run report` against the incident demo database |
 | SONAR-01 | Refuse results from an unrelated source revision | All three contract tests passed. Public API smoke test confirmed a 40-character revision. | Passed | `test/sonar-quality.test.ts` |
+| FIX-01 | Actual Tirion proposes one permitted change and passes isolated validation | Live CLI session produced one changed line. Protected tests and independent warehouse validation passed. | Passed | [Sanitized candidate receipt](../evidence/development/tirion-candidate.json) |
+| RECOVERY-01 | Process kill after diagnosis and restart keep completed operations unique | SIGKILL observed, final decisions increased from two to five, diagnosis and attempts remained at one | Passed with scripted model | [Recovery receipt](../evidence/development/recovery.json) |
+| UI-01 | Browser displays backend metrics, filtering, agent history and report at desktop and mobile widths | Edge smoke verified both layouts and confirmed the report endpoint | Passed | [Dashboard screenshot](dashboard.png) |
+| UI-02 | Only explicitly enabled same-origin request writes a dedicated demo database | Cross-origin returned 403. Same-origin returned 201 with three committed pipelines. | Passed | Local HTTP smoke |
+| REVIEW-01 | Draft publisher rejects incorrect scope and gates checks by exact revision | Mocked REST contract tests passed | Passed offline | `test/github-review.test.ts` |
+| SHIFT-DEV | Real-time development loop produces consistent distinct receipts | Eleven scheduled epochs over 11.140 seconds | Passed | [Development event log](../evidence/development/shift-events.jsonl) |
+| FINAL-01 | Verify the current backend, console and test suite | 64 tests and both builds passed. Backend line coverage 61.15%. | Passed | `npm run check` and `npm run coverage` |
 | SHIFT-01 | Live, unattended application runs six hours | Qualifying run pending | Pending | No qualifying run artifacts exist yet |
 
-The Omega probes verify the installed framework using built-in or deterministic tools. Application-level agent, provider, crash recovery, runtime Tirion and SonarQube verification are pending.
+Live Omega provider, live recovery, GitHub draft creation, SonarQube Cloud
+analysis for this repository and qualifying duration still need external verification.

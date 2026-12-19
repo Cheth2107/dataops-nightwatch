@@ -85,8 +85,11 @@ select the same option; production defaults continue using the current policy.
 
 ## Genuine limitations
 
-No live Tirion/AI invocation or remote gate verification was performed during
-implementation. A hostile local OS/user or already-compromised trusted committed
+The integrated development proof ran Omega with a scripted test model and real
+Tirion session `sess_df0c1797971a05d2`. The candidate based on `e5a872c`
+passed the detached test suite and independent validator, reaching
+`AWAITING_REMOTE_CHECKS`. Remote verification remains pending. A hostile local
+OS/user or already-compromised trusted committed
 HEAD/dependencies is outside this boundary. CLI configuration is an operator
 precondition, not a substitute for OS isolation; the receipt is an attestation,
 not a cryptographic proof. Abnormal termination may retain an empty directory or

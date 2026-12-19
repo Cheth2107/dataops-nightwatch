@@ -2,6 +2,16 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 
 type Row = Record<string, SQLOutputValue>;
 
+export interface ReportSession {
+  id: string;
+  mode: string;
+  startedAt: string;
+  endedAt: string;
+  elapsedMs: number;
+  completedEpochs: number;
+  interrupted: boolean;
+}
+
 function text(row: Row, field: string): string {
   return String(row[field] ?? '');
 }
@@ -19,11 +29,46 @@ function tableExists(db: DatabaseSync, name: string): boolean {
 }
 
 /** Reads a single NightWatch run database. Demo and unattended databases stay separate. */
-export function collectMorningReport(db: DatabaseSync) {
+export function collectMorningReport(
+  db: DatabaseSync,
+  session?: ReportSession,
+) {
   const hasIncidents = tableExists(db, 'incidents');
   const hasWarehouse = tableExists(db, 'audit');
   const hasWorkflows = tableExists(db, 'nw_runs');
   const hasSchedules = tableExists(db, 'nightwatch_schedule_epochs');
+  const usage = tableExists(db, 'nw_model_calls')
+    ? db
+        .prepare(
+          `SELECT count(*) AS calls,
+         sum(CASE WHEN mode='LIVE' THEN 1 ELSE 0 END) AS live_calls,
+         sum(input_tokens) AS input_tokens, sum(output_tokens) AS output_tokens,
+         sum(reported_cost_usd) AS reported_cost_usd FROM nw_model_calls`,
+        )
+        .get()
+    : undefined;
+  const remediation = tableExists(db, 'remediation_attempts')
+    ? db
+        .prepare(
+          `SELECT count(session) AS receipts,
+         sum(CASE WHEN outcome='AWAITING_REMOTE_CHECKS' THEN 1 ELSE 0 END) AS candidates,
+         sum(json_extract(receipt,'$.usage.turn.estimated_usd_micros')) AS estimated_usd_micros
+         FROM remediation_attempts`,
+        )
+        .get()
+    : undefined;
+  const review = tableExists(db, 'github_review_attempts')
+    ? db
+        .prepare(
+          "SELECT destination,pr,candidate FROM github_review_attempts WHERE stage='PUBLISHED' ORDER BY pr",
+        )
+        .all()
+        .map((entry) => ({
+          repository: text(entry, 'destination'),
+          number: Number(entry['pr']),
+          revision: text(entry, 'candidate'),
+        }))
+    : [];
   const diagnosisLookup = hasWorkflows
     ? db.prepare(
         `SELECT json_extract(h.payload,'$.decision.diagnosis.rootCause') AS root_cause,
@@ -81,6 +126,30 @@ export function collectMorningReport(db: DatabaseSync) {
     : [];
   return {
     generatedAt: new Date().toISOString(),
+    session,
+    review,
+    model: {
+      calls: Number(usage?.['calls'] ?? 0),
+      liveCalls: Number(usage?.['live_calls'] ?? 0),
+      reportedInputTokens:
+        usage?.['input_tokens'] == null ? null : Number(usage['input_tokens']),
+      reportedOutputTokens:
+        usage?.['output_tokens'] == null
+          ? null
+          : Number(usage['output_tokens']),
+      reportedCostUsd:
+        usage?.['reported_cost_usd'] == null
+          ? null
+          : Number(usage['reported_cost_usd']),
+    },
+    remediation: {
+      tirionReceipts: Number(remediation?.['receipts'] ?? 0),
+      localCandidates: Number(remediation?.['candidates'] ?? 0),
+      estimatedCostUsd:
+        remediation?.['estimated_usd_micros'] == null
+          ? null
+          : Number(remediation['estimated_usd_micros']) / 1_000_000,
+    },
     completedEpochs: hasSchedules
       ? count(
           db,
@@ -133,6 +202,16 @@ export function reportMarkdown(report: MorningReport): string {
     '# DataOps NightWatch morning report',
     '',
     `Generated ${report.generatedAt}.`,
+    ...(report.session
+      ? [
+          '',
+          `Session ${report.session.id} · ${report.session.mode} · ${(report.session.elapsedMs / 60_000).toFixed(2)} elapsed minutes`,
+          `Started ${report.session.startedAt}. Ended ${report.session.endedAt}.`,
+          ...(report.session.interrupted
+            ? ['This session was interrupted.']
+            : []),
+        ]
+      : []),
     '',
     'Good morning. Review the pipeline activity and incidents that still need attention.',
     '',
@@ -141,6 +220,12 @@ export function reportMarkdown(report: MorningReport): string {
     `- ${report.successfulPipelines} committed pipeline executions across ${report.completedEpochs} completed scheduled epochs.`,
     `- ${report.open} open incidents, ${report.recovered} recovered sources, and ${report.failureAttempts} failed attempts.`,
     `- ${report.workflowHandoffs} handoff events, ${report.checkpoints} saved checkpoints, and ${report.warehouseReplays} warehouse replays.`,
+    `- ${report.model.liveCalls} live Omega model call attempts out of ${report.model.calls} total recorded calls.`,
+    `- ${report.remediation.tirionReceipts} Tirion receipts and ${report.remediation.localCandidates} locally validated candidates pending remote checks.`,
+    ...report.review.map(
+      (draft) =>
+        `- Draft review ${markdownCell(draft.repository)} #${draft.number} · ${markdownCell(draft.revision)}`,
+    ),
     '',
     '## Incidents',
     '',
@@ -212,6 +297,7 @@ th,td{text-align:left;padding:.75rem;border-bottom:1px solid #304865} .scroll{ov
 </style></head>
 <body><main>
 <h1>Morning report</h1><p class="timestamp">DataOps NightWatch · ${html(report.generatedAt)}</p>
+${report.session ? `<p class="timestamp">${html(report.session.mode)} · ${(report.session.elapsedMs / 60_000).toFixed(2)} elapsed minutes · ${html(report.session.startedAt)} to ${html(report.session.endedAt)}${report.session.interrupted ? ' · Interrupted' : ''}</p>` : ''}
 <p>Good morning. Review overnight activity and incidents that still need attention.</p>
 <dl>
 <div><dt>Committed pipelines</dt><dd>${report.successfulPipelines}</dd></div>
@@ -222,5 +308,6 @@ th,td{text-align:left;padding:.75rem;border-bottom:1px solid #304865} .scroll{ov
 <h2>Incident history</h2><div class="scroll"><table><thead><tr><th>ID</th><th>Scenario</th><th>Severity</th><th>Status</th><th>Attempts</th><th>Last error code</th></tr></thead><tbody>${rows}</tbody></table></div>
 ${diagnoses ? `<h2>Recorded diagnoses</h2><ul>${diagnoses}</ul>` : ''}
 <h2>Agent decisions</h2>${agents ? `<ul>${agents}</ul>` : '<p>No structured agent decisions were recorded in this database.</p>'}
+<p>${report.model.liveCalls} live Omega model call attempts · ${report.remediation.tirionReceipts} Tirion receipts · ${report.remediation.localCandidates} locally validated candidates awaiting remote checks</p>
 </main></body></html>`;
 }

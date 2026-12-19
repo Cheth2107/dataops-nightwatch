@@ -23,7 +23,11 @@
     "coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=lcov --coverage.include=src/**/*.ts",
     "omega:demo": "node --env-file-if-exists=.env src/nightwatch-cli.ts",
     "report": "node src/morning-report-cli.ts",
-    "sonar:status": "node --env-file-if-exists=.env src/sonar-status.ts"
+    "sonar:status": "node --env-file-if-exists=.env src/sonar-status.ts",
+    "nightshift": "node --env-file-if-exists=.env src/nightshift.ts",
+    "recovery:demo": "node --env-file-if-exists=.env src/recovery-demo.ts",
+    "tirion:demo": "node --env-file-if-exists=.env src/remediation-demo.ts",
+    "github:review": "node --env-file-if-exists=.env src/github-review-cli.ts"
   },
   "dependencies": {
     "@future-agi/omega": "1.5.0",

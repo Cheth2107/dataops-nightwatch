@@ -7,18 +7,18 @@
 | 2. Synthetic ETL | COMPLETED |
 | 3. Faults and incidents | COMPLETED |
 | 4. Omega orchestration | PARTIALLY VERIFIED |
-| 5. Runtime Tirion | IN PROGRESS |
+| 5. Runtime Tirion | COMPLETED |
 | 6. Data quality and automated tests | PARTIALLY VERIFIED |
 | 7. SonarQube and CI | PARTIALLY VERIFIED |
-| 8. Review pull requests | NOT STARTED |
+| 8. Review pull requests | PARTIALLY VERIFIED |
 | 9. Crash recovery | PARTIALLY VERIFIED |
-| 10. Dashboard | NOT STARTED |
-| 11. Reliability and security | IN PROGRESS |
-| 12. Six-hour shift | NOT STARTED |
+| 10. Dashboard | PARTIALLY VERIFIED |
+| 11. Reliability and security | PARTIALLY VERIFIED |
+| 12. Six-hour shift | PARTIALLY VERIFIED |
 | 13. Morning report | PARTIALLY VERIFIED |
 | 14. System verification | PARTIALLY VERIFIED |
-| 15. Documentation | IN PROGRESS |
-| 16. Submission | NOT STARTED |
+| 15. Documentation | PARTIALLY VERIFIED |
+| 16. Submission | PARTIALLY VERIFIED |
 
 On December 19, 2026, the workspace was empty with no Git history. Node.js 26.13.1, npm 9.9.4 and Git 2.45.1 were available. Tirion Desktop was registered. Tirion CLI, gh, Omega CLI and Ollama were absent from PATH. No matching model-provider environment keys were found. Public npm registry queries confirmed version 1.5.0 for all four requested Omega packages. Default sandbox DNS could not reach npm.
 
@@ -39,3 +39,7 @@ Tirion session sess_d05a6a5d21dc8c1a implemented all ten real synthetic fault sc
 CI now generates LCOV and runs the pinned SonarQube scanner when the project is configured. The incident baseline produced 86.10% line coverage. The first dependency audit flagged the starter's Vitest release. Upgraded Vitest and its coverage provider to 5.1.2, reran the suite, and verified zero npm advisories. SonarQube project import and the quality gate are still pending.
 
 Tirion session sess_b16a90b7cd77bb21 implemented five real Omega agent steps, durable checkpoints, resume and an Omega interval planner. Offline scripted-model tests execute real framework steps and prove scheduled healthy arrivals, predecessor decisions in agent inputs, structured diagnosis citations, malformed-output escalation and checkpoint continuation. Live OpenAI runtime verification awaits the user's local OPENAI_API_KEY. Full build, lint, formatting and 48 tests passed after integration. Markdown, HTML and JSON report exports matched the ten persisted demonstration incidents. SonarQube API revision matching was verified with a public SonarSource sample, and synthetic API responses verified fail-closed behavior. DataOps NightWatch still needs a Cloud project analysis.
+
+The genuine Tirion worker completed session sess_df0c1797971a05d2 for a date-policy incident on base e5a872c. It passed the isolated suite and independent warehouse validator. The candidate awaits remote checks. Separate development evidence records SIGKILL recovery, eleven scheduled epochs in 11.140 real seconds, and three morning-report formats. The dashboard build and Edge desktop/mobile checks passed. Same-origin demo execution committed three pipelines, while the cross-origin request returned 403.
+
+Final local verification passed 64 tests, strict typing, lint, format and both builds. Backend line coverage is 61.15%. All application sources remain in the Sonar scan scope, including the dashboard. The GitHub draft workflow passed mocked REST tests. Actual external review requires write approval. No runtime OpenAI key or SonarQube project configuration was found at verification time. The live shift, live recovery capture, event gate, demo video and submission remain pending.

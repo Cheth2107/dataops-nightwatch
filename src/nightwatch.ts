@@ -15,6 +15,7 @@ import type {
 } from '@future-agi/omega-core';
 import { RemediationWorker } from './remediation.ts';
 import type { RemediationOutcome } from './remediation.ts';
+import { budgetModel } from './model-budget.ts';
 import { IncidentService } from './incidents.ts';
 import type { Incident } from './incidents.ts';
 
@@ -130,6 +131,7 @@ export function remediationPolicy(
 export class NightWatch {
   private readonly db: DatabaseSync;
   private readonly testProvider: ModelProvider | undefined;
+  private readonly maxModelCalls: number;
   private readonly remediate: (
     incident: Incident,
   ) => Promise<RemediationOutcome>;
@@ -138,11 +140,18 @@ export class NightWatch {
     db: DatabaseSync,
     options: {
       testProvider?: ModelProvider;
+      maxModelCalls?: number;
       remediation?: (incident: Incident) => Promise<RemediationOutcome>;
     } = {},
   ) {
     this.db = db;
     this.testProvider = options.testProvider;
+    this.maxModelCalls = z
+      .number()
+      .int()
+      .min(1)
+      .max(2000)
+      .parse(options.maxModelCalls ?? 500);
     const worker = new RemediationWorker(db, {
       root: process.cwd(),
       executable: options.testProvider
@@ -284,13 +293,15 @@ export class NightWatch {
           timeoutMs: 10_000,
           totalTimeoutMs: 15_000,
         });
-      const providers = new ProviderRegistry().register({
-        ...provider,
-        id: provider.id,
-        supports: provider.supports,
-        generate: (request) =>
-          provider.generate({ ...request, maxOutputTokens: 180 }),
-      });
+      const providers = new ProviderRegistry().register(
+        budgetModel(
+          this.db,
+          provider,
+          run,
+          this.maxModelCalls,
+          Boolean(this.testProvider),
+        ),
+      );
       const agents: AgentSpec[] = specialists.map((name) => ({
         id: name,
         name,

@@ -1,0 +1,11 @@
+{
+  "framework": "Omega 1.5.0",
+  "omegaModel": "scripted development test",
+  "tirionProvider": "live",
+  "identity": "96a6008c98e2ac939a056f21ef8c831b388433e506e6371a95a786e4290bce4d",
+  "revision": "e5a872ce43d49df2b321eb7584cd1b7e0b6d6d73",
+  "outcome": "AWAITING_REMOTE_CHECKS",
+  "session": "sess_df0c1797971a05d2",
+  "patch": "diff --git a/src/date-policy.ts b/src/date-policy.ts\nindex 7e46287..a1a1e32 100644\n--- a/src/date-policy.ts\n+++ b/src/date-policy.ts\n@@ -1,2 +1,2 @@\n /** The only runtime-remediation source scope: this declaration's literal. */\n-export const sourceDatePolicy: 'v1-only' | 'v1-and-v2-slash-iso' = 'v1-only';\n+export const sourceDatePolicy: 'v1-only' | 'v1-and-v2-slash-iso' = 'v1-and-v2-slash-iso';\n",
+  "detail": "local protected validation passed; remote gates unverified"
+}

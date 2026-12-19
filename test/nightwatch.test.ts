@@ -189,3 +189,26 @@ test('only genuinely recovered transient resolves; exhausted transient and confi
   ))!;
   expect(remediationPolicy(exhausted)).toBe('escalate');
 });
+
+test('database-scoped model budget stops new calls without discarding the incident', async () => {
+  const db = setup();
+  const incident = (await runScenario(
+    new IncidentService(db),
+    'budget-test',
+    'duplicates',
+  ))!;
+  const model = scripted();
+  const watch = new NightWatch(db, {
+    testProvider: model.provider,
+    maxModelCalls: 2,
+  });
+  expect(await watch.execute('budget-test', incident)).toBe('ESCALATED');
+  expect(model.calls()).toBe(2);
+  expect(db.prepare('SELECT status FROM nw_model_calls').all()).toEqual([
+    { status: 'COMPLETED' },
+    { status: 'COMPLETED' },
+  ]);
+  expect(new IncidentService(db).get('budget-test', 'duplicates')).toEqual(
+    incident,
+  );
+});

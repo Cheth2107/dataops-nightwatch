@@ -22,7 +22,7 @@ node --env-file-if-exists=.env src/nightwatch-cli.ts resume nightwatch.sqlite <r
 Replace `<runId>` with an actual stored/printed workflow identity, not a scenario
 name. Live mode permits 1–10 epochs and intervals of 1–10000 milliseconds; model
 latency is additional. It exits after that bounded count, or on the first error.
-There is no six-hour mode, background daemon, automatic repair or remote PR step.
+The short demonstration is separate from the [six-hour run](OVERNIGHT_RUN.md).
 The live command makes real model calls and may incur provider charges. The CLI
 prints generated run identities/counts, never caught exceptions or credentials.
 
@@ -46,8 +46,8 @@ Healthy arrivals are consecutive from zero; use a dedicated scheduler database.
 An incomplete epoch is processed before any new scheduling decision. Healthy
 batch replay and incident-delivery deduplication reconcile existing effects;
 `NightWatch.execute` reopens the same durable workflow identity rather than
-creating another run. Only a terminal RESOLVED or ESCALATED return completes the
-epoch; WAITING stays incomplete. `resume` reopens an existing workflow directly and marks its associated
+creating another run. Terminal dispositions complete the epoch, including a candidate
+waiting for remote checks. WAITING stays incomplete. `resume` reopens an existing workflow directly and marks its associated
 scheduler epoch complete after a terminal return. A model call may repeat if the
 process is killed before its checkpoint, but agents have no tools or side effects.
 A nonexistent run fails closed. After a stop before workflow creation, rerun `live`
@@ -70,10 +70,10 @@ Terminal errors emit deterministic safety records (null model decision), not cla
 that an unavailable specialist executed. Malformed JSON fails closed without retry.
 All lifecycle names are typed; VERIFIED and PR_CREATED are not falsely emitted.
 
-Model recommendations never authorize remediation: code awaits next-milestone
-integration, data requests quarantine/escalation (no quarantine mutation yet),
-configuration and unrecovered outages escalate, and only observed recovered
-transients resolve. No code candidate is run. Agents have one model turn, 180 output
+Model recommendations are advisory. The optional [Tirion worker](REMEDIATION.md)
+can prepare and validate the one allowed date-policy proposal. Data, configuration
+and unrecovered outages escalate. Observed recovered transients resolve.
+Agents have one model turn, 180 output
 tokens, no tools, no retries, 20-second step and 110-second workflow limits.
 
 The installed `@future-agi/omega` 1.5.0 package is a CLI distribution without an

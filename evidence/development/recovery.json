@@ -1,0 +1,39 @@
+{
+  "runId": "recovery-demo",
+  "provider": "scripted-development-test",
+  "interrupted": {
+    "status": "WAITING",
+    "timestamp": "2026-12-19T16:45:51.816Z",
+    "stop": "2026-12-19T16:45:51.822Z",
+    "exitCode": null,
+    "signal": "SIGKILL"
+  },
+  "before": {
+    "diagnosis": 1,
+    "decisions": 2,
+    "rawBatches": 1,
+    "incidentAttempts": 1,
+    "checkpoint": {
+      "checkpoint_id": "workflow_checkpoint_26862c60-b26f-4e55-a76a-fab61bb37a4e",
+      "time": "2026-12-19T16:45:51.803Z"
+    }
+  },
+  "resumed": {
+    "status": "ESCALATED",
+    "timestamp": "2026-12-19T16:45:58.499Z",
+    "stop": null,
+    "exitCode": 0,
+    "signal": null
+  },
+  "after": {
+    "diagnosis": 1,
+    "decisions": 5,
+    "rawBatches": 1,
+    "incidentAttempts": 1,
+    "checkpoint": {
+      "checkpoint_id": "workflow_checkpoint_4d2f3d15-a29d-4c0a-bd49-7aaa90d8326a",
+      "time": "2026-12-19T16:45:58.487Z"
+    }
+  },
+  "verified": true
+}
