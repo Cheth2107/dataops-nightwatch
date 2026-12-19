@@ -15,5 +15,9 @@ coverage/
 *.db
 *.db-shm
 *.db-wal
-runs/
+runs/*
+!runs/evidence/
+runs/evidence/*
+!runs/evidence/*.jsonl
+!runs/evidence/*.md
 reports/

@@ -35,3 +35,7 @@ npm run nightshift -- --verify runs/<session-directory>/events.jsonl
 The verifier checks event order, identifiers, distinct completed epochs, work
 cadence, and both monotonic and wall-clock duration. It cannot establish whether
 a person intervened. Interrupted and scripted sessions do not qualify.
+
+After verifying the real run, review the evidence for sensitive content and
+commit the sanitized log and summary under `runs/evidence/`. Keep the originals
+in the ignored run directory.
