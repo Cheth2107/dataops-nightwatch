@@ -25,18 +25,24 @@ function receipt() {
     outcome: { status: 'completed' },
     stop_reason: 'end_turn',
     final_text: JSON.stringify(proposal),
-    tools: { attempted: 0 },
-    permissions: { asked: 0 },
+    tools: { calls: 0, successes: 0, errors: 0, denials: 0 },
+    permissions: { mode: 'fail-on-ask', auto_approved: 0, denied: 0 },
     approval_bypass: false,
     sandbox_degraded: false,
-    effective_restrictions: { deny_patterns: ['*'], no_subagents: true },
+    effective_restrictions: {
+      deny_patterns: ['*'],
+      no_subagents: true,
+      no_memory_auto_save: true,
+      max_model_requests: 1,
+    },
   };
 }
 test('strict proposal and fail-closed receipts', () => {
   expect(reviewReceipt(JSON.stringify(receipt())).proposal).toEqual(proposal);
   for (const extra of [
     { sandbox_degraded: true },
-    { tools: { attempted: 1 } },
+    { tools: { ...receipt().tools, calls: 1 } },
+    { permissions: { ...receipt().permissions, auto_approved: 1 } },
     { approval_bypass: true },
     { mcp_degraded: [{ state: 'failed' }] },
     { final_text: 'Here is a proposal' },

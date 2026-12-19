@@ -94,24 +94,36 @@ export function reviewReceipt(text: string) {
       outcome: z.object({ status: z.literal('completed') }).passthrough(),
       stop_reason: z.literal('end_turn'),
       final_text: z.string().max(2000),
-      tools: z.unknown(),
-      permissions: z.unknown(),
-      approval_bypass: z.unknown(),
+      tools: z
+        .object({
+          calls: z.literal(0),
+          successes: z.literal(0),
+          errors: z.literal(0),
+          denials: z.literal(0),
+        })
+        .strict(),
+      permissions: z
+        .object({
+          mode: z.literal('fail-on-ask'),
+          auto_approved: z.literal(0),
+          denied: z.literal(0),
+        })
+        .strict(),
+      approval_bypass: z.literal(false),
       sandbox_degraded: z.literal(false),
       mcp_degraded: z.array(z.unknown()).max(0).optional(),
       effective_restrictions: z
         .object({
           deny_patterns: z.tuple([z.literal('*')]),
           no_subagents: z.literal(true),
+          no_memory_auto_save: z.literal(true),
+          max_model_requests: z.literal(1),
         })
         .passthrough(),
     })
     .passthrough()
     .parse(JSON.parse(text));
   if (
-    !['tools', 'permissions', 'approval_bypass'].every(
-      (key) => key in receipt && zeroActivity(receipt[key]),
-    ) ||
     [
       'error',
       'incomplete',
