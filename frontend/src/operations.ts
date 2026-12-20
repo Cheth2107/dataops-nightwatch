@@ -34,6 +34,35 @@ export interface Operations {
     checkpoints: number;
     open: number;
     recovered: number;
+    pendingApprovals: {
+      repository: string;
+      number: number;
+      url: string | null;
+      decision: string;
+      draft: boolean;
+      checkedAt: string | null;
+    }[];
+    sonar: {
+      project: string;
+      branch: string;
+      checkedAt: string;
+      assessment: {
+        revision: string;
+        state: string;
+        findings?: {
+          state: string;
+          total?: number;
+          issues?: {
+            key: string;
+            component: string;
+            message: string;
+            line?: number;
+            type?: string;
+            severity?: string;
+          }[];
+        };
+      };
+    }[];
     agents: { name: string; decisions: number }[];
     incidents: Incident[];
   };

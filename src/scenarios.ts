@@ -30,6 +30,7 @@ export async function runScenario(
   scenario: Scenario,
   options: {
     recoverSource?: boolean;
+    retryLimit?: number;
     /** Explicit legacy rejection fixture, independent of the candidate policy. */
     dateFixture?: 'legacy-v1-only' | 'current';
     sleep?: (ms: number) => Promise<void>;
@@ -119,6 +120,9 @@ export async function runScenario(
       },
       {
         baseDelayMs: 1,
+        ...(options.retryLimit === undefined
+          ? {}
+          : { maxAttempts: options.retryLimit + 1 }),
         sleep: async (ms) => {
           if (options.sleep) await options.sleep(ms);
           else await new Promise<void>((resolve) => setTimeout(resolve, ms));

@@ -14,6 +14,7 @@ import { runScenario, scenarios } from './scenarios.ts';
 import type { Scenario } from './scenarios.ts';
 import { generateBatch } from './synthetic.ts';
 import { runBatch } from './warehouse.ts';
+import type { ShiftSettings } from './shift-settings.ts';
 
 type Workflow = Pick<NightWatch, 'execute' | 'resume'>;
 interface Epoch {
@@ -30,12 +31,14 @@ export class NightWatchScheduler {
   private readonly workflow: Workflow;
   private readonly incidents: IncidentService;
   private pending: Promise<string | undefined> | undefined;
+  private readonly fixtures: {
+    dateFixture?: 'legacy-v1-only' | 'current';
+  } & Partial<Pick<ShiftSettings, 'scenarios' | 'retryLimit'>>;
 
-  private readonly fixtures: { dateFixture?: 'legacy-v1-only' | 'current' };
   constructor(
     db: DatabaseSync,
     workflow?: Workflow,
-    fixtures: { dateFixture?: 'legacy-v1-only' | 'current' } = {},
+    fixtures: NightWatchScheduler['fixtures'] = {},
   ) {
     this.fixtures = fixtures;
     this.db = db;
@@ -97,7 +100,8 @@ export class NightWatchScheduler {
       });
       if (!plan.due) return undefined;
       if (ordinal > 3650) throw new Error('Synthetic arrival limit reached');
-      const scenario = scenarios[ordinal % scenarios.length]!;
+      const rotation = this.fixtures.scenarios ?? scenarios;
+      const scenario = rotation[ordinal % rotation.length]!;
       epoch = {
         epochId: plan.nextEpochId,
         ordinal,

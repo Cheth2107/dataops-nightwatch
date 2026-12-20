@@ -29,6 +29,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { Incident, Operations, Snapshot } from './operations';
+import { ShiftSettingsForm } from './ShiftSettings';
 
 const pages = [
   {
@@ -634,6 +635,75 @@ function ReportView({
         </div>
       </section>
       <section className="panel">
+        <div className="panel-heading">
+          <h2>Pending PR approvals</h2>
+        </div>
+        <Table
+          columns={['Pull request', 'Review', 'Last checked']}
+          rows={data.report.pendingApprovals.map((item) => ({
+            id: `${item.repository}#${item.number}`,
+            cells: [
+              item.url ? (
+                <a className="record" href={item.url}>
+                  {item.repository} #{item.number}
+                </a>
+              ) : (
+                `${item.repository} #${item.number}`
+              ),
+              `${item.draft ? 'Draft · ' : ''}${item.decision === 'UNKNOWN' ? 'Approval unconfirmed' : wording(item.decision)}`,
+              item.checkedAt ? timestamp(item.checkedAt) : '—',
+            ],
+          }))}
+        />
+      </section>
+      <section className="panel">
+        <div className="panel-heading">
+          <h2>SonarQube findings</h2>
+        </div>
+        {data.report.sonar.length ? (
+          data.report.sonar.map(
+            ({ project, branch, checkedAt, assessment }) => (
+              <div
+                className="details"
+                key={`${project}:${branch}:${assessment.revision}:${checkedAt}`}
+              >
+                <p>
+                  {project} / {branch} · {assessment.revision.slice(0, 12)} ·
+                  gate {wording(assessment.state)} · {timestamp(checkedAt)}
+                </p>
+                {assessment.findings?.state === 'AVAILABLE' ? (
+                  <>
+                    <p>
+                      {assessment.findings.total} open findings · showing{' '}
+                      {assessment.findings.issues?.length ?? 0}
+                    </p>
+                    <Table
+                      columns={['Type', 'Location', 'Finding']}
+                      rows={(assessment.findings.issues ?? []).map((issue) => ({
+                        id: issue.key,
+                        cells: [
+                          issue.type ?? issue.severity ?? '—',
+                          `${issue.component}${issue.line ? `:${issue.line}` : ''}`,
+                          issue.message,
+                        ],
+                      }))}
+                    />
+                  </>
+                ) : (
+                  <p>
+                    {assessment.findings?.state === 'ANALYSIS_CHANGED'
+                      ? 'Analysis changed while reading findings.'
+                      : 'Findings unavailable.'}
+                  </p>
+                )}
+              </div>
+            ),
+          )
+        ) : (
+          <p className="empty">No SonarQube evidence recorded.</p>
+        )}
+      </section>
+      <section className="panel">
         <IncidentList
           data={data}
           incidents={data.report.incidents}
@@ -790,47 +860,56 @@ export function Dashboard() {
             </div>
           )}
           {page === 'settings' ? (
-            <section className="panel">
-              <div className="panel-heading">
-                <h2>Runtime connections</h2>
-              </div>
-              <div className="details filters">
-                <label>
-                  Dashboard refresh
-                  <select
-                    value={pollSeconds}
-                    onChange={(event) =>
-                      setPollSeconds(Number(event.target.value))
-                    }
-                  >
-                    <option value={5}>Every 5 seconds</option>
-                    <option value={15}>Every 15 seconds</option>
-                    <option value={30}>Every 30 seconds</option>
-                  </select>
-                </label>
-              </div>
-              {snapshot ? (
-                <div className="details settings">
-                  <div>
-                    <span>Execution database</span>
-                    <strong>{snapshot.configuration.database}</strong>
-                  </div>
-                  {[
-                    ['OpenAI model', snapshot.configuration.modelConfigured],
-                    ['Tirion worker', snapshot.configuration.tirionConfigured],
-                    ['SonarQube Cloud', snapshot.configuration.sonarConfigured],
-                    ['GitHub', snapshot.configuration.githubConfigured],
-                  ].map(([name, ready]) => (
-                    <div key={String(name)}>
-                      <span>{name}</span>
-                      <Pill value={ready ? 'CONFIGURED' : 'WAITING'} />
-                    </div>
-                  ))}
+            <>
+              <ShiftSettingsForm />
+              <section className="panel">
+                <div className="panel-heading">
+                  <h2>Runtime connections</h2>
                 </div>
-              ) : (
-                <p className="empty">The API has not returned settings.</p>
-              )}
-            </section>
+                <div className="details filters">
+                  <label>
+                    Dashboard refresh
+                    <select
+                      value={pollSeconds}
+                      onChange={(event) =>
+                        setPollSeconds(Number(event.target.value))
+                      }
+                    >
+                      <option value={5}>Every 5 seconds</option>
+                      <option value={15}>Every 15 seconds</option>
+                      <option value={30}>Every 30 seconds</option>
+                    </select>
+                  </label>
+                </div>
+                {snapshot ? (
+                  <div className="details settings">
+                    <div>
+                      <span>Execution database</span>
+                      <strong>{snapshot.configuration.database}</strong>
+                    </div>
+                    {[
+                      ['OpenAI model', snapshot.configuration.modelConfigured],
+                      [
+                        'Tirion worker',
+                        snapshot.configuration.tirionConfigured,
+                      ],
+                      [
+                        'SonarQube Cloud',
+                        snapshot.configuration.sonarConfigured,
+                      ],
+                      ['GitHub', snapshot.configuration.githubConfigured],
+                    ].map(([name, ready]) => (
+                      <div key={String(name)}>
+                        <span>{name}</span>
+                        <Pill value={ready ? 'CONFIGURED' : 'WAITING'} />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="empty">The API has not returned settings.</p>
+                )}
+              </section>
+            </>
           ) : data ? (
             page === 'overview' ? (
               <Overview data={data} inspect={inspect} />

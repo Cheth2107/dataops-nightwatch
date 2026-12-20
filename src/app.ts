@@ -10,9 +10,17 @@ import {
 import { readOperations } from './operations.ts';
 import { generateBatch } from './synthetic.ts';
 import { openWarehouse, runBatch } from './warehouse.ts';
+import { scenarios } from './scenarios.ts';
+import {
+  readShiftSettings,
+  saveShiftSettings,
+  settingsPath,
+  shiftSettingsSchema,
+} from './shift-settings.ts';
 
 export function createApp(
   databasePath = process.env['NIGHTWATCH_DATABASE'] ?? 'nightwatch.sqlite',
+  configurationPath = settingsPath(),
 ) {
   const app = express();
   app.disable('x-powered-by');
@@ -24,6 +32,55 @@ export function createApp(
     response.set('Cache-Control', 'no-store');
     response.status(200).json({ status: 'ok' });
   });
+
+  app.get('/api/settings', (_request, response) => {
+    response.set('Cache-Control', 'no-store');
+    try {
+      response.json({
+        settings: readShiftSettings(configurationPath),
+        scenarios,
+      });
+    } catch {
+      response.status(503).json({ error: 'Shift settings are unavailable' });
+    }
+  });
+  app.put(
+    '/api/settings',
+    (request, response, next) => {
+      const host = request.get('host');
+      if (
+        !host ||
+        !/^127\.0\.0\.1:\d+$/.test(host) ||
+        request.get('origin') !== `http://${host}`
+      ) {
+        response.sendStatus(403);
+        return;
+      }
+      next();
+    },
+    express.json({ limit: '4kb' }),
+    (request, response) => {
+      const input = shiftSettingsSchema.safeParse(request.body);
+      if (!input.success) {
+        response.status(400).json({ error: 'Invalid shift settings' });
+        return;
+      }
+      try {
+        if (resolve(configurationPath) === resolve(databasePath)) {
+          response
+            .status(409)
+            .json({ error: 'Settings need a separate database' });
+          return;
+        }
+        saveShiftSettings(configurationPath, input.data);
+        response.json(input.data);
+      } catch {
+        response
+          .status(503)
+          .json({ error: 'Shift settings could not be saved' });
+      }
+    },
+  );
 
   app.get('/api/operations', (_request, response) => {
     response.set('Cache-Control', 'no-store');

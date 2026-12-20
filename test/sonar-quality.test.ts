@@ -53,6 +53,24 @@ test('keeps a candidate pending when the latest analysis is for another commit',
   expect(request).toHaveBeenCalledTimes(1);
 });
 
+test('discards findings when a newer analysis replaces the verified one during the read', async () => {
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ analyses: [analysis] }))
+    .mockResolvedValueOnce(Response.json({ projectStatus: { status: 'OK' } }))
+    .mockResolvedValueOnce(Response.json({ paging: { total: 0 }, issues: [] }))
+    .mockResolvedValueOnce(
+      Response.json({ analyses: [{ ...analysis, key: 'new-analysis' }] }),
+    );
+  await expect(
+    readSonarQuality({ ...target, includeFindings: true }, request),
+  ).resolves.toMatchObject({
+    state: 'PASSED',
+    analysisId: analysis.key,
+    findings: { state: 'ANALYSIS_CHANGED' },
+  });
+});
+
 test('fails closed on errors, malformed evidence and unsupported destinations', async () => {
   const request = vi
     .fn<typeof fetch>()

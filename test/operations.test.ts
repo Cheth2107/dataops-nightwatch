@@ -11,11 +11,31 @@ import { openWarehouse, runBatch } from '../src/warehouse.ts';
 test('operations API exposes persisted counts, exports, and actual availability', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'nightwatch-api-test-'));
   const path = join(directory, 'nightwatch.sqlite');
-  const server = createApp(path).listen(0, '127.0.0.1');
+  const config = join(directory, 'settings.sqlite');
+  const server = createApp(path, config).listen(0, '127.0.0.1');
   try {
     await once(server, 'listening');
     const root = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const get = (route: string) => fetch(root + route);
+    const settings = {
+      intervalMinutes: 6,
+      durationHours: 7,
+      retryLimit: 0,
+      scenarios: ['duplicates'],
+    };
+    const update = (body: unknown, origin = root) =>
+      fetch(root + '/api/settings', {
+        method: 'PUT',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    expect((await update(settings, 'https://example.com')).status).toBe(403);
+    expect((await update({ ...settings, retryLimit: 5 })).status).toBe(400);
+    expect((await update({ ...settings, scenarios: [] })).status).toBe(400);
+    expect((await update(settings)).status).toBe(200);
+    expect(await (await get('/api/settings')).json()).toMatchObject({
+      settings,
+    });
     const pending = await get('/api/operations');
     expect(await pending.json()).toMatchObject({ status: 'waiting' });
     expect((await get('/api/report/html')).status).toBe(404);

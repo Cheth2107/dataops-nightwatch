@@ -98,6 +98,12 @@ Only real successful required GitHub checks **and** a real candidate Sonar pass
 return `VERIFIED`. That state is a read-time assessment, never permission to merge.
 Human review and scoped repository approvals remain mandatory.
 
+Status checks record GitHub's review decision when it matches the candidate SHA.
+Reports list pending approvals with the PR URL, draft status and last observation
+time. A missing result appears as approval unconfirmed. The status command
+also saves revision-matched SonarQube findings when configured.
+[GitHub's review decision reference](https://docs.github.com/en/graphql/reference/pulls#pullrequestreviewdecision)
+
 Responses have runtime schemas and a post-read size ceiling. This is not a
 streaming transport byte cap; use a trusted bounded HTTP transport if required.
 There is no pagination beyond 100 check runs: incomplete results are rejected.

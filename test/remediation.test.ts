@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { adaptInput } from '../src/input-adapter.ts';
 import { generateBatch } from '../src/synthetic.ts';
 import {
@@ -6,10 +8,14 @@ import {
   reviewReceipt,
   oldDeclaration,
   RemediationWorker,
+  boundedProcess,
 } from '../src/remediation.ts';
 import { openWarehouse, runBatch } from '../src/warehouse.ts';
 import { sourceDatePolicy } from '../src/date-policy.ts';
 import { validateCandidate } from '../src/candidate-validator.ts';
+import { IncidentService } from '../src/incidents.ts';
+import { runScenario } from '../src/scenarios.ts';
+import type { ProcessRunner } from '../src/remediation.ts';
 
 const proposal = {
   path: 'src/date-policy.ts',
@@ -98,3 +104,124 @@ test('worker is disabled without an executable and never launches a subprocess',
     db.close();
   }
 });
+
+test('subprocess runner captures exit status and enforces its time and output limits', async () => {
+  const run = (source: string, timeoutMs = 3000) =>
+    boundedProcess({
+      executable: process.execPath,
+      args: ['-e', source],
+      cwd: process.cwd(),
+      env: process.env,
+      timeoutMs,
+    });
+  await expect(
+    run(
+      "console.log('receipt'); console.error('diagnostic'); process.exitCode=3",
+    ),
+  ).resolves.toMatchObject({
+    code: 3,
+    stdout: 'receipt\n',
+    stderr: 'diagnostic\n',
+  });
+  await expect(run('setInterval(()=>{},1000)', 100)).rejects.toThrow(
+    'process timeout',
+  );
+  await expect(run("process.stdout.write('x'.repeat(200000))")).rejects.toThrow(
+    'output bound exceeded',
+  );
+});
+
+test.each([
+  ['valid', 'AWAITING_REMOTE_CHECKS', 2],
+  ['unexpected diff', 'ESCALATED', 0],
+  ['suite failure', 'ESCALATED', 1],
+  ['invalid receipt', 'ESCALATED', 0],
+] as const)(
+  'remediation boundary handles %s and deduplicates the attempt',
+  async (fault, outcome, validators) => {
+    const db = openWarehouse(':memory:');
+    const executable = resolve('tirion-test-executable');
+    let folder: string | undefined;
+    let candidate: string | undefined;
+    let tirionCalls = 0;
+    const validationDirs: string[] = [];
+    const runner: ProcessRunner = async ({
+      executable: program,
+      args,
+      cwd,
+    }) => {
+      const ok = (stdout: string) => ({ code: 0, stdout, stderr: '' });
+      if (program === 'git') {
+        if (args[0] === 'rev-parse') return ok('a'.repeat(40));
+        if (args[0] === 'worktree') {
+          candidate = args[3]!;
+          folder = dirname(candidate);
+          const file = join(candidate, proposal.path);
+          mkdirSync(dirname(file), { recursive: true });
+          writeFileSync(file, oldDeclaration + '\n');
+          return ok('');
+        }
+        expect(cwd).toBe(candidate);
+        if (args[0] === 'status')
+          return ok(
+            fault === 'unexpected diff'
+              ? ' M unrelated.ts'
+              : ` M ${proposal.path}`,
+          );
+        if (args[0] === 'diff')
+          return ok(`-${proposal.before}\n+${proposal.after}`);
+        throw new Error('Unexpected Git command');
+      }
+      if (program === executable) {
+        tirionCalls++;
+        expect(args).toContain('--no-subagents');
+        expect(
+          args.slice(
+            args.indexOf('--deny-tool'),
+            args.indexOf('--deny-tool') + 2,
+          ),
+        ).toEqual(['--deny-tool', '*']);
+        expect(cwd).toBe(join(folder!, 'agent'));
+        return ok(
+          fault === 'invalid receipt' ? '{}' : JSON.stringify(receipt()),
+        );
+      }
+      expect(program).toBe(process.execPath);
+      validationDirs.push(cwd);
+      expect(readFileSync(join(candidate!, proposal.path), 'utf8')).toBe(
+        proposal.after + '\n',
+      );
+      return fault === 'suite failure'
+        ? { code: 1, stdout: '', stderr: '' }
+        : ok('');
+    };
+    try {
+      const incident = await runScenario(
+        new IncidentService(db),
+        'repair-test',
+        'date-mismatch',
+        {
+          dateFixture: 'legacy-v1-only',
+        },
+      );
+      expect(incident).toBeDefined();
+      const worker = new RemediationWorker(db, {
+        root: process.cwd(),
+        executable,
+        testProcess: runner,
+      });
+      expect(await worker.execute(incident!)).toBe(outcome);
+      expect(await worker.execute(incident!)).toBe(outcome);
+      expect(tirionCalls).toBe(1);
+      expect(validationDirs).toEqual(
+        [candidate, process.cwd()].slice(0, validators),
+      );
+      expect(
+        db.prepare('SELECT outcome FROM remediation_attempts').all(),
+      ).toEqual([{ outcome }]);
+    } finally {
+      db.close();
+      if (folder) rmSync(folder, { recursive: true, force: true });
+    }
+  },
+);

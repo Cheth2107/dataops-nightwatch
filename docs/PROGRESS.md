@@ -20,6 +20,14 @@
 | 15. Documentation | PARTIALLY VERIFIED |
 | 16. Submission | PARTIALLY VERIFIED |
 
+The dashboard now saves the next shift's interval, duration, retry limit and
+scenario selection. Reports include revision-matched SonarQube issue snapshots
+and GitHub approval decisions. Local verification passed 72 tests and both
+builds. Backend line coverage reached 73.96%, with 90.47% for remediation
+and 73.49% for the overnight runner. The browser verified settings persistence
+and both report sections using controlled service fixtures. Live service
+verification and the qualifying shift remain pending.
+
 On December 19, 2026, the workspace was empty with no Git history. Node.js 26.13.1, npm 9.9.4 and Git 2.45.1 were available. Tirion Desktop was registered. Tirion CLI, gh, Omega CLI and Ollama were absent from PATH. No matching model-provider environment keys were found. Public npm registry queries confirmed version 1.5.0 for all four requested Omega packages. Default sandbox DNS could not reach npm.
 
 Reviewed organizer rules, Tirion headless documentation, Omega quickstart and recipes 39, 41, 45, 46 and 52. A live Tirion model and an installed Omega runtime still require verification. No application build, test suite, GitHub repository, SonarQube gate or qualifying run has been verified.

@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import {
+  collectMorningReport,
+  reportHtml,
+  reportMarkdown,
+} from '../src/morning-report.ts';
 import { expect, test, vi } from 'vitest';
 import { GitHubReview, type ReviewConfig } from '../src/github-review.ts';
 import { githubReviewCli } from '../src/github-review-cli.ts';
@@ -69,6 +74,7 @@ function fixture() {
     malformed = false,
     loseContent = false,
     losePr = false;
+  let approval = 'REVIEW_REQUIRED';
   const writes: string[] = [];
   const pull = () => ({
     number: 7,
@@ -84,6 +90,20 @@ function fixture() {
     if (url.hostname !== 'api.github.com') {
       expect(url.hostname).toBe('sonarcloud.io');
       expect(url.searchParams.get('branch')).not.toBe('main');
+      if (url.pathname === '/api/issues/search')
+        return Response.json({
+          paging: { total: 1 },
+          issues: [
+            {
+              key: 'finding-1',
+              component: 'candidate:src/date-policy.ts',
+              line: 2,
+              message: '<script>quoted evidence</script>',
+              severity: 'MAJOR',
+              type: 'VULNERABILITY',
+            },
+          ],
+        });
       return Response.json(
         url.pathname.includes('project_analyses')
           ? { analyses: [{ key: 'analysis', date: 'today', revision }] }
@@ -93,6 +113,18 @@ function fixture() {
     expect(new Headers(init?.headers).get('Authorization')).toBe(
       `Bearer ${config.token}`,
     );
+    if (url.pathname === '/graphql')
+      return Response.json({
+        data: {
+          repository: {
+            pullRequest: {
+              state: 'OPEN',
+              headRefOid: revision,
+              reviewDecision: approval,
+            },
+          },
+        },
+      });
     const path = url.pathname.replace('/repos/approved/repo', '');
     if (init?.method !== 'GET') {
       writes.push(`${init?.method} ${path}`);
@@ -214,6 +246,7 @@ function fixture() {
       existing?: boolean;
       loseContent?: boolean;
       losePr?: boolean;
+      approval?: string;
     }) => {
       pending = value.pending ?? pending;
       unrelated = value.unrelated ?? unrelated;
@@ -221,6 +254,7 @@ function fixture() {
       malformed = value.malformed ?? malformed;
       loseContent = value.loseContent ?? loseContent;
       losePr = value.losePr ?? losePr;
+      approval = value.approval ?? approval;
       if (value.existing) head = revision;
     },
   };
@@ -259,12 +293,31 @@ test('publishes genuine draft once, reconciles replay, reads revision-specific g
       'POST /pulls',
     ]);
     expect(await f.review.status(identity)).toEqual(expected);
-    f.set({ pending: false });
+    const report = collectMorningReport(f.db);
+    expect(report.pendingApprovals).toMatchObject([
+      {
+        number: 7,
+        decision: 'REVIEW_REQUIRED',
+        url: 'https://github.com/approved/repo/pull/7',
+      },
+    ]);
+    expect(report.sonar[0]?.assessment).toMatchObject({
+      revision,
+      findings: { state: 'AVAILABLE', total: 1 },
+    });
+    expect(reportHtml(report)).toContain(
+      '&lt;script&gt;quoted evidence&lt;/script&gt;',
+    );
+    expect(reportMarkdown(report)).toContain(
+      'https://github.com/approved/repo/pull/7',
+    );
+    f.set({ pending: false, approval: 'APPROVED' });
     expect(await f.review.status(identity)).toEqual({
       ...expected,
       state: 'VERIFIED',
     });
     expect(f.writes).toHaveLength(3);
+    expect(collectMorningReport(f.db).pendingApprovals).toEqual([]);
   } finally {
     f.db.close();
   }

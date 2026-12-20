@@ -29,6 +29,7 @@ Environment on December 19, 2026: Node.js 26.13.1, npm 9.9.4 and Windows.
 | SHIFT-DEV | Real-time development loop produces consistent distinct receipts | Eleven scheduled epochs over 11.140 seconds | Passed | [Development event log](../evidence/development/shift-events.jsonl) |
 | FINAL-01 | Verify the current backend, console and test suite | 64 tests and both builds passed. Backend line coverage 61.15%. | Passed | `npm run check` and `npm run coverage` |
 | SHIFT-01 | Live, unattended application runs six hours | Qualifying run pending | Pending | No qualifying run artifacts exist yet |
+| DEV-02 | Verify schedule controls, evidence rendering, remediation worker, and timed runner | 72 tests passed. Backend lines 73.96%, remediation 90.47%, overnight runner 73.49%. Both builds passed. | Passed locally | `npm run coverage` and localhost Edge smoke |
 
 Live Omega provider, live recovery, GitHub draft creation, SonarQube Cloud
 analysis for this repository and qualifying duration still need external verification.

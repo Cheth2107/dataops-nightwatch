@@ -188,6 +188,7 @@ export class RemediationWorker {
     };
     const git = (args: string[], cwd = root) => invoke('git', args, cwd);
     let identity: string | undefined;
+    let ownsAttempt = false;
     let stage = 'revision';
     try {
       const revision = (await git(['rev-parse', 'HEAD'])).trim();
@@ -209,11 +210,20 @@ export class RemediationWorker {
         return prior['outcome'] === 'AWAITING_REMOTE_CHECKS'
           ? 'AWAITING_REMOTE_CHECKS'
           : 'ESCALATED';
-      this.db
+      const claim = this.db
         .prepare(
-          "INSERT INTO remediation_attempts(identity,incident,revision,attempt,outcome,detail) VALUES (?,?,?,1,'RUNNING','bounded attempt started')",
+          "INSERT INTO remediation_attempts(identity,incident,revision,attempt,outcome,detail) VALUES (?,?,?,1,'RUNNING','bounded attempt started') ON CONFLICT(identity) DO NOTHING",
         )
         .run(identity, incident.id, revision);
+      if (!claim.changes) {
+        const current = this.db
+          .prepare('SELECT outcome FROM remediation_attempts WHERE identity=?')
+          .get(identity);
+        return current?.['outcome'] === 'AWAITING_REMOTE_CHECKS'
+          ? 'AWAITING_REMOTE_CHECKS'
+          : 'ESCALATED';
+      }
+      ownsAttempt = true;
       const folder = mkdtempSync(join(tmpdir(), 'nw-remediation-'));
       const candidate = join(folder, 'candidate');
       const agentCwd = join(folder, 'agent');
@@ -341,7 +351,7 @@ export class RemediationWorker {
         .run(identity);
       return 'AWAITING_REMOTE_CHECKS';
     } catch {
-      if (identity)
+      if (identity && ownsAttempt)
         this.db
           .prepare(
             "UPDATE remediation_attempts SET outcome='ESCALATED',detail=? WHERE identity=? AND outcome='RUNNING'",

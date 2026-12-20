@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { oldDeclaration, policyPath, reviewReceipt } from './remediation.ts';
-import { readSonarQuality, type SonarTarget } from './sonar-quality.ts';
+import {
+  readSonarQuality,
+  saveSonarAssessment,
+  type SonarTarget,
+} from './sonar-quality.ts';
 
 const sha = z.string().regex(/^[a-f0-9]{40}$/);
 const name = z
@@ -49,6 +53,23 @@ const prSchema = z.object({
     ref: z.string(),
     sha,
     repo: z.object({ full_name: z.string() }),
+  }),
+});
+const statusPrSchema = prSchema.extend({
+  state: z.enum(['open', 'closed']),
+  draft: z.boolean(),
+});
+const approvalResponse = z.object({
+  data: z.object({
+    repository: z.object({
+      pullRequest: z.object({
+        headRefOid: sha,
+        state: z.literal('OPEN'),
+        reviewDecision: z
+          .enum(['APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED'])
+          .nullable(),
+      }),
+    }),
   }),
 });
 export interface ReviewConfig {
@@ -425,23 +446,38 @@ export class GitHubReview {
         row['branch'] !== `nightwatch-${identity}`
       )
         throw new Error('Wrong workspace');
-      const currentBase = await this.destination();
       const revision = sha.parse(row['candidate']);
-      const pr = prSchema.parse(
+      const pr = statusPrSchema.parse(
         await this.api(
           `/pulls/${z.number().int().positive().parse(row['pr'])}`,
         ),
       );
       if (
-        pr.head.sha !== revision ||
         pr.head.ref !== row['branch'] ||
         pr.base.ref !== this.config.base ||
-        pr.base.sha !== currentBase ||
         pr.head.repo.full_name !== row['destination'] ||
         pr.base.repo.full_name !== row['destination']
       )
         throw new Error('PR moved');
+      await this.recordApproval(identity, pr, revision);
+      if (pr.state === 'closed') return { state: 'REJECTED' };
+      if (pr.head.sha !== revision) throw new Error('PR head moved');
+      if (pr.base.sha !== (await this.destination()))
+        throw new Error('PR base moved');
       await this.validateCandidate(revision, row['branch']);
+      const sonarTarget = this.config.sonar
+        ? {
+            ...this.config.sonar,
+            branch: row['branch'],
+            revision,
+            includeFindings: true,
+          }
+        : undefined;
+      const sonar = sonarTarget
+        ? await readSonarQuality(sonarTarget, this.request)
+        : undefined;
+      if (sonar && sonarTarget)
+        saveSonarAssessment(this.db, sonarTarget, sonar);
       const checks = z
         .object({
           total_count: z.number().int().nonnegative().max(100),
@@ -474,12 +510,6 @@ export class GitHubReview {
           return { state: 'REJECTED' };
         if (!check || check.status !== 'completed') passed = false;
       }
-      const sonar = this.config.sonar
-        ? await readSonarQuality(
-            { ...this.config.sonar, branch: row['branch'], revision },
-            this.request,
-          )
-        : undefined;
       if (sonar?.state === 'FAILED') return { state: 'REJECTED' };
       await this.validateCandidate(revision, row['branch']);
       return {
@@ -491,5 +521,63 @@ export class GitHubReview {
     } catch {
       return { state: 'REJECTED' };
     }
+  }
+
+  private async recordApproval(
+    identity: string,
+    pr: z.infer<typeof statusPrSchema>,
+    revision: string,
+  ) {
+    let decision: string = pr.state === 'closed' ? 'CLOSED' : 'UNKNOWN';
+    if (pr.state === 'open' && pr.head.sha === revision) {
+      try {
+        const response = await this.request('https://api.github.com/graphql', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${this.config.token}`,
+            'Content-Type': 'application/json',
+          },
+          redirect: 'error',
+          signal: AbortSignal.timeout(10_000),
+          body: JSON.stringify({
+            query: `query($owner:String!,$repo:String!,$number:Int!) {
+              repository(owner:$owner,name:$repo) { pullRequest(number:$number) {
+                headRefOid state reviewDecision
+              } }
+            }`,
+            variables: {
+              owner: this.config.owner,
+              repo: this.config.repo,
+              number: pr.number,
+            },
+          }),
+        });
+        if (response.ok) {
+          const result = approvalResponse.parse(await response.json()).data
+            .repository.pullRequest;
+          if (result.headRefOid === revision)
+            decision = result.reviewDecision ?? 'UNKNOWN';
+        }
+      } catch {
+        // An unavailable decision never implies approval.
+      }
+    }
+    this.db.exec(`CREATE TABLE IF NOT EXISTS github_report_approvals (
+      identity TEXT PRIMARY KEY, revision TEXT NOT NULL, decision TEXT NOT NULL,
+      draft INTEGER NOT NULL, checked_at TEXT NOT NULL
+    ) STRICT`);
+    this.db
+      .prepare(
+        `INSERT INTO github_report_approvals VALUES (?,?,?,?,?)
+      ON CONFLICT(identity) DO UPDATE SET revision=excluded.revision,decision=excluded.decision,
+      draft=excluded.draft,checked_at=excluded.checked_at`,
+      )
+      .run(
+        identity,
+        revision,
+        decision,
+        Number(pr.draft),
+        new Date().toISOString(),
+      );
   }
 }

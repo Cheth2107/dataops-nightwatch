@@ -15,4 +15,10 @@ To review an exact analyzed commit, set `SONAR_PROJECT_KEY` and optionally
 The reader first matches the current branch analysis to the requested revision
 and then asks for that analysis ID's quality gate.
 
+Pass `--db PATH` to make the observation available in the dashboard and all
+report exports for that execution database. Findings include up to 50 open
+issues and the server-reported total. The reader checks the latest analysis
+again after retrieving the branch findings. If it changed, the report discards
+the issue list and shows that observation as unavailable.
+
 [SonarQube Cloud and GitHub](https://docs.sonarsource.com/sonarqube-cloud/discovering-sonarcloud/integration-with-devops-platforms/github) · [TypeScript test coverage](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/test-coverage/javascript-typescript-test-coverage) · [Event rules](https://www.wemakedevs.org/hackathons/nightshift/rules)

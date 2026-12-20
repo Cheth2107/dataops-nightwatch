@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
+import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { reviewConfiguration, reviewPending } from './github-review-cli.ts';
 import {
@@ -14,20 +15,34 @@ import { NightWatch } from './nightwatch.ts';
 import { NightWatchScheduler } from './nightwatch-schedule.ts';
 import { makeRunLogger, verifyRunLog } from './run-evidence.ts';
 import { developmentProvider } from './scripted-provider.ts';
+import { readShiftSettings } from './shift-settings.ts';
+import { readSonarQuality, saveSonarAssessment } from './sonar-quality.ts';
 import { openWarehouse } from './warehouse.ts';
 
-const { values } = parseArgs({
-  options: {
-    'duration-hours': { type: 'string', default: '6' },
-    'interval-minutes': { type: 'string', default: '10' },
-    'max-model-calls': { type: 'string' },
-    'publish-drafts': { type: 'boolean' },
-    'smoke-seconds': { type: 'string' },
-    verify: { type: 'string' },
-  },
-});
-
-async function run() {
+export async function runNightshift(
+  args: string[],
+  {
+    runsDirectory = 'runs',
+    signal,
+    settingsFile,
+  }: {
+    runsDirectory?: string;
+    signal?: AbortSignal;
+    settingsFile?: string;
+  } = {},
+): Promise<number> {
+  const { values } = parseArgs({
+    args,
+    options: {
+      'duration-hours': { type: 'string' },
+      'interval-minutes': { type: 'string' },
+      'max-model-calls': { type: 'string' },
+      'publish-drafts': { type: 'boolean' },
+      'sonar-revision': { type: 'string' },
+      'smoke-seconds': { type: 'string' },
+      verify: { type: 'string' },
+    },
+  });
   if (values.verify) {
     console.log(
       JSON.stringify(
@@ -36,18 +51,27 @@ async function run() {
         2,
       ),
     );
-    return;
+    return 0;
   }
+  const settings = readShiftSettings(settingsFile);
   const development = values['smoke-seconds'] !== undefined;
   const durationMs = development
     ? z.coerce.number().int().min(2).max(30).parse(values['smoke-seconds']) *
       1000
-    : z.coerce.number().int().min(6).max(24).parse(values['duration-hours']) *
-      3_600_000;
+    : z.coerce
+        .number()
+        .int()
+        .min(6)
+        .max(24)
+        .parse(values['duration-hours'] ?? settings.durationHours) * 3_600_000;
   const intervalMs = development
     ? 800
-    : z.coerce.number().int().min(5).max(15).parse(values['interval-minutes']) *
-      60_000;
+    : z.coerce
+        .number()
+        .int()
+        .min(5)
+        .max(15)
+        .parse(values['interval-minutes'] ?? settings.intervalMinutes) * 60_000;
   const maxModelCalls = z.coerce
     .number()
     .int()
@@ -63,24 +87,34 @@ async function run() {
       throw new Error('Development smoke mode cannot publish drafts.');
     reviewConfiguration('');
   }
+  const sonarRevision = values['sonar-revision'];
+  const sonarProject = process.env['SONAR_PROJECT_KEY'];
+  const sonarOrigin = process.env['SONAR_HOST_URL'];
+  const sonarToken = process.env['SONAR_READ_TOKEN'];
+  if (
+    sonarRevision &&
+    (development || !sonarProject || !/^[a-f0-9]{40}$/.test(sonarRevision))
+  )
+    throw new Error(
+      'Sonar report collection requires a live shift, SONAR_PROJECT_KEY, and a full commit SHA.',
+    );
 
   const id = randomUUID();
   const mode = development ? 'development-smoke' : 'live';
-  const folder = join('runs', `${mode}-${id}`);
+  const folder = join(runsDirectory, `${mode}-${id}`);
   mkdirSync(folder, { recursive: true });
   const database = join(folder, 'nightwatch.sqlite');
   const db = openWarehouse(database);
   const logger = makeRunLogger(folder, id);
-  const stop = new AbortController();
-  const cancel = () => stop.abort();
-  process.once('SIGINT', cancel);
-  process.once('SIGTERM', cancel);
+  const stop = signal ?? new AbortController().signal;
   const started = logger.record('session.started', {
     mode,
     requestedMs: durationMs,
     intervalMs,
     maxAgentCallsPerEpoch: 5,
     maxModelCalls,
+    retryLimit: settings.retryLimit,
+    scenarios: settings.scenarios,
   });
   console.log(JSON.stringify({ sessionId: id, folder, database, mode }));
 
@@ -97,8 +131,8 @@ async function run() {
           }
         : { maxModelCalls },
     );
-    const scheduler = new NightWatchScheduler(db, watch);
-    while (!stop.signal.aborted && logger.elapsed() < durationMs) {
+    const scheduler = new NightWatchScheduler(db, watch, settings);
+    while (!stop.aborted && logger.elapsed() < durationMs) {
       const runId = await scheduler.tick(intervalMs);
       if (runId) {
         completed++;
@@ -137,18 +171,34 @@ async function run() {
         logger.record('session.heartbeat');
       }
       const remaining = durationMs - logger.elapsed();
-      if (remaining > 0 && !stop.signal.aborted) {
+      if (remaining > 0 && !stop.aborted) {
         try {
           await sleep(Math.min(remaining, intervalMs, 60_000), undefined, {
-            signal: stop.signal,
+            signal: stop,
           });
         } catch (error) {
-          if (!stop.signal.aborted) throw error;
+          if (!stop.aborted) throw error;
         }
       }
     }
+    if (!stop.aborted && sonarRevision && sonarProject) {
+      const target = {
+        projectKey: sonarProject,
+        branch: 'main',
+        revision: sonarRevision,
+        includeFindings: true,
+        ...(sonarOrigin ? { origin: sonarOrigin } : {}),
+        ...(sonarToken ? { token: sonarToken } : {}),
+      };
+      const assessment = await readSonarQuality(target);
+      saveSonarAssessment(db, target, assessment);
+      logger.record('sonar.assessment', {
+        revision: sonarRevision,
+        state: assessment.state,
+      });
+    }
     const ended = logger.record(
-      stop.signal.aborted ? 'session.interrupted' : 'session.finished',
+      stop.aborted ? 'session.interrupted' : 'session.finished',
       {
         completed,
       },
@@ -160,7 +210,7 @@ async function run() {
       endedAt: ended.timestamp,
       elapsedMs: ended.elapsedMs,
       completedEpochs: completed,
-      interrupted: stop.signal.aborted,
+      interrupted: stop.aborted,
     };
     const report = collectMorningReport(db, session);
     writeFileSync(
@@ -169,20 +219,35 @@ async function run() {
     );
     writeFileSync(join(folder, 'morning-report.md'), reportMarkdown(report));
     writeFileSync(join(folder, 'morning-report.html'), reportHtml(report));
-    if (stop.signal.aborted) process.exitCode = 130;
+    return stop.aborted ? 130 : 0;
   } catch (error) {
     logger.record('session.failed');
     throw error;
   } finally {
-    process.off('SIGINT', cancel);
-    process.off('SIGTERM', cancel);
     db.close();
   }
 }
 
-run().catch((error: unknown) => {
-  console.error(
-    error instanceof Error ? error.message : 'NightWatch session failed',
-  );
-  process.exitCode = 1;
-});
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  process.once('SIGINT', cancel);
+  process.once('SIGTERM', cancel);
+  runNightshift(process.argv.slice(2), { signal: controller.signal })
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((error: unknown) => {
+      console.error(
+        error instanceof Error ? error.message : 'NightWatch session failed',
+      );
+      process.exitCode = 1;
+    })
+    .finally(() => {
+      process.off('SIGINT', cancel);
+      process.off('SIGTERM', cancel);
+    });
+}

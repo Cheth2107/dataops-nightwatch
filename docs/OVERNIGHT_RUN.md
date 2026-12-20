@@ -28,6 +28,17 @@ the SQLite evidence database, `events.jsonl`, `nightshift.log`, and the three
 morning-report formats. Point the dashboard at the database with
 `NIGHTWATCH_DATABASE` for inspection afterward.
 
+Use **Settings → Next shift** to save the schedule interval, live duration,
+transient retry limit, and enabled scenarios. The runner loads the settings
+once when it starts. Explicit `--duration-hours` and `--interval-minutes`
+override the saved defaults. The dashboard and runner use
+`nightwatch-settings.sqlite` by default. Set the same `NIGHTWATCH_SETTINGS_DB`
+for both if they run from different directories.
+
+With SonarQube configured, pass `--sonar-revision FULL_COMMIT_SHA` to capture the
+matching main-branch gate and findings at the end of a live shift. Candidate
+findings and approval decisions are recorded when their draft status is checked.
+
 ```sh
 npm run nightshift -- --verify runs/<session-directory>/events.jsonl
 ```

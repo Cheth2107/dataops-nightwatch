@@ -1,4 +1,5 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
+import type { SonarAssessment } from './sonar-quality.ts';
 
 type Row = Record<string, SQLOutputValue>;
 
@@ -57,16 +58,50 @@ export function collectMorningReport(
         )
         .get()
     : undefined;
+  const approvals = tableExists(db, 'github_report_approvals')
+    ? db.prepare(
+        'SELECT * FROM github_report_approvals WHERE identity=? AND revision=?',
+      )
+    : undefined;
   const review = tableExists(db, 'github_review_attempts')
     ? db
         .prepare(
-          "SELECT destination,pr,candidate FROM github_review_attempts WHERE stage='PUBLISHED' ORDER BY pr",
+          "SELECT identity,destination,pr,candidate FROM github_review_attempts WHERE stage='PUBLISHED' ORDER BY destination,pr",
+        )
+        .all()
+        .map((entry) => {
+          const repository = text(entry, 'destination');
+          const number = Number(entry['pr']);
+          const revision = text(entry, 'candidate');
+          const observed = approvals?.get(text(entry, 'identity'), revision);
+          return {
+            repository,
+            number,
+            revision,
+            url:
+              /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) &&
+              Number.isSafeInteger(number) &&
+              number > 0
+                ? `https://github.com/${repository}/pull/${number}`
+                : null,
+            decision: observed ? text(observed, 'decision') : 'UNKNOWN',
+            draft: observed ? Boolean(observed['draft']) : true,
+            checkedAt: observed ? text(observed, 'checked_at') : null,
+          };
+        })
+    : [];
+  const sonar = tableExists(db, 'sonar_report_evidence')
+    ? db
+        .prepare(
+          `SELECT project,branch,checked_at,payload FROM sonar_report_evidence
+        ORDER BY checked_at DESC, project, branch, revision`,
         )
         .all()
         .map((entry) => ({
-          repository: text(entry, 'destination'),
-          number: Number(entry['pr']),
-          revision: text(entry, 'candidate'),
+          project: text(entry, 'project'),
+          branch: text(entry, 'branch'),
+          checkedAt: text(entry, 'checked_at'),
+          assessment: JSON.parse(text(entry, 'payload')) as SonarAssessment,
         }))
     : [];
   const diagnosisLookup = hasWorkflows
@@ -128,6 +163,10 @@ export function collectMorningReport(
     generatedAt: new Date().toISOString(),
     session,
     review,
+    pendingApprovals: review.filter(
+      ({ decision }) => decision !== 'APPROVED' && decision !== 'CLOSED',
+    ),
+    sonar,
     model: {
       calls: Number(usage?.['calls'] ?? 0),
       liveCalls: Number(usage?.['live_calls'] ?? 0),
@@ -187,9 +226,61 @@ export function collectMorningReport(
 
 export type MorningReport = ReturnType<typeof collectMorningReport>;
 
+function approvalLabel(decision: string) {
+  return (
+    (
+      {
+        CHANGES_REQUESTED: 'Changes requested',
+        REVIEW_REQUIRED: 'Review required',
+        APPROVED: 'Approved',
+        CLOSED: 'Closed',
+      } as Record<string, string>
+    )[decision] ?? 'Approval unconfirmed'
+  );
+}
+
+function sonarDetails(report: MorningReport) {
+  return report.sonar.map(({ project, branch, checkedAt, assessment }) => {
+    const findings = 'findings' in assessment ? assessment.findings : undefined;
+    return {
+      label: `${project} / ${branch} · ${assessment.revision} · gate ${assessment.state} · checked ${checkedAt}`,
+      result:
+        findings?.state === 'AVAILABLE'
+          ? `${findings.total} open findings · showing ${findings.issues.length}`
+          : findings?.state === 'ANALYSIS_CHANGED'
+            ? 'Analysis changed while reading findings'
+            : 'Findings unavailable',
+      issues:
+        findings?.state === 'AVAILABLE'
+          ? findings.issues.map((issue) => {
+              const impacts = issue.impacts
+                ?.map(
+                  (impact) => `${impact.softwareQuality} ${impact.severity}`,
+                )
+                .join(', ');
+              return [
+                impacts ||
+                  [issue.type, issue.severity].filter(Boolean).join(' '),
+                `${issue.component}${issue.line ? `:${issue.line}` : ''}`,
+                issue.message,
+              ]
+                .filter(Boolean)
+                .join(' · ');
+            })
+          : [],
+    };
+  });
+}
+
 function markdownCell(value: string): string {
   return html(value)
     .replaceAll('|', '\\|')
+    .replace(/[\r\n]/g, ' ');
+}
+
+function markdownEvidence(value: string): string {
+  return html(value)
+    .replace(/[\\`*_[\]|]/g, '\\$&')
     .replace(/[\r\n]/g, ' ');
 }
 
@@ -222,10 +313,25 @@ export function reportMarkdown(report: MorningReport): string {
     `- ${report.workflowHandoffs} handoff events, ${report.checkpoints} saved checkpoints, and ${report.warehouseReplays} warehouse replays.`,
     `- ${report.model.liveCalls} live Omega model call attempts out of ${report.model.calls} total recorded calls.`,
     `- ${report.remediation.tirionReceipts} Tirion receipts and ${report.remediation.localCandidates} locally validated candidates pending remote checks.`,
-    ...report.review.map(
-      (draft) =>
-        `- Draft review ${markdownCell(draft.repository)} #${draft.number} · ${markdownCell(draft.revision)}`,
-    ),
+    '',
+    '## Pending PR approvals',
+    '',
+    ...(report.pendingApprovals.length
+      ? report.pendingApprovals.map((item) => {
+          const label = `${markdownEvidence(item.repository)} #${item.number}`;
+          const link = item.url ? `[${label}](${item.url})` : label;
+          return `- ${link} · ${approvalLabel(item.decision)}${item.draft ? ' · Draft' : ''} · ${item.revision} · ${item.checkedAt ?? 'Review status not checked'}`;
+        })
+      : ['No pending approval records.']),
+    '',
+    '## SonarQube findings',
+    '',
+    ...(report.sonar.length
+      ? sonarDetails(report).flatMap((item) => [
+          `- ${markdownEvidence(item.label)} · ${item.result}`,
+          ...item.issues.map((issue) => `  - ${markdownEvidence(issue)}`),
+        ])
+      : ['No SonarQube evidence recorded.']),
     '',
     '## Incidents',
     '',
@@ -283,6 +389,18 @@ export function reportHtml(report: MorningReport): string {
         : [],
     )
     .join('');
+  const pending = report.pendingApprovals
+    .map((item) => {
+      const label = `${html(item.repository)} #${item.number}`;
+      return `<li>${item.url ? `<a href="${html(item.url)}">${label}</a>` : label} · ${approvalLabel(item.decision)}${item.draft ? ' · Draft' : ''} · ${html(item.revision)} · ${html(item.checkedAt ?? 'Review status not checked')}</li>`;
+    })
+    .join('');
+  const quality = sonarDetails(report)
+    .map(
+      (item) =>
+        `<li>${html(item.label)} · ${html(item.result)}${item.issues.length ? `<ul>${item.issues.map((issue) => `<li>${html(issue)}</li>`).join('')}</ul>` : ''}</li>`,
+    )
+    .join('');
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NightWatch morning report</title>
@@ -308,6 +426,8 @@ ${report.session ? `<p class="timestamp">${html(report.session.mode)} · ${(repo
 <h2>Incident history</h2><div class="scroll"><table><thead><tr><th>ID</th><th>Scenario</th><th>Severity</th><th>Status</th><th>Attempts</th><th>Last error code</th></tr></thead><tbody>${rows}</tbody></table></div>
 ${diagnoses ? `<h2>Recorded diagnoses</h2><ul>${diagnoses}</ul>` : ''}
 <h2>Agent decisions</h2>${agents ? `<ul>${agents}</ul>` : '<p>No structured agent decisions were recorded in this database.</p>'}
+<h2>Pending PR approvals</h2>${pending ? `<ul>${pending}</ul>` : '<p>No pending approval records.</p>'}
+<h2>SonarQube findings</h2>${quality ? `<ul>${quality}</ul>` : '<p>No SonarQube evidence recorded.</p>'}
 <p>${report.model.liveCalls} live Omega model call attempts · ${report.remediation.tirionReceipts} Tirion receipts · ${report.remediation.localCandidates} locally validated candidates awaiting remote checks</p>
 </main></body></html>`;
 }
