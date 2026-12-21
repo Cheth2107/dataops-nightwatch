@@ -1,11 +1,12 @@
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
+import { openDatabase } from './database.ts';
 import { adaptInput } from './input-adapter.ts';
 import type { sourceDatePolicy } from './date-policy.ts';
 import { arrivalDate, batchId, identitySchema } from './synthetic.ts';
 import type { Batch } from './synthetic.ts';
 
 export function openWarehouse(path: string): DatabaseSync {
-  const db = new DatabaseSync(path);
+  const db = openDatabase(path);
   db.exec(`
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 5000;

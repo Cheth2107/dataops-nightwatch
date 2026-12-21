@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
@@ -13,7 +13,7 @@ import {
 } from './morning-report.ts';
 import { NightWatch } from './nightwatch.ts';
 import { NightWatchScheduler } from './nightwatch-schedule.ts';
-import { makeRunLogger, verifyRunLog } from './run-evidence.ts';
+import { makeRunLogger, verifyRunFile } from './run-evidence.ts';
 import { developmentProvider } from './scripted-provider.ts';
 import { readShiftSettings } from './shift-settings.ts';
 import { assertLiveModelReady, liveModelConfiguration } from './live-model.ts';
@@ -46,13 +46,7 @@ export async function runNightshift(
     },
   });
   if (values.verify) {
-    console.log(
-      JSON.stringify(
-        verifyRunLog(readFileSync(values.verify, 'utf8')),
-        null,
-        2,
-      ),
-    );
+    console.log(JSON.stringify(verifyRunFile(values.verify), null, 2));
     return 0;
   }
   const settings = readShiftSettings(settingsFile);

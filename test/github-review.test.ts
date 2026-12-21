@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import {
   collectMorningReport,
@@ -16,10 +15,9 @@ const identity = 'a'.repeat(64),
 const branch = `nightwatch-${identity}`;
 const before = `/** The only runtime-remediation source scope: this declaration's literal. */\n${oldDeclaration}\n`;
 const after = before.replace("= 'v1-only'", "= 'v1-and-v2-slash-iso'");
-const blob = (s: string) =>
-  createHash('sha1')
-    .update(`blob ${Buffer.byteLength(s)}\0${s}`)
-    .digest('hex');
+const originalBlob = '3'.repeat(40);
+const candidateBlob = '4'.repeat(40);
+const unexpectedBlob = '5'.repeat(40);
 const config: ReviewConfig = {
   owner: 'approved',
   repo: 'repo',
@@ -73,7 +71,10 @@ function fixture() {
     multi = false,
     malformed = false,
     loseContent = false,
-    losePr = false;
+    losePr = false,
+    wrongWriteBlob = false,
+    wrongDiffBlob = false,
+    wrongBytes = false;
   let approval = 'REVIEW_REQUIRED';
   const writes: string[] = [];
   const pull = () => ({
@@ -138,12 +139,12 @@ function fixture() {
         });
       }
       if (path === '/contents/src/date-policy.ts') {
-        expect(body['sha']).toBe(blob(before));
+        expect(body['sha']).toBe(originalBlob);
         expect(body['content']).toBe(Buffer.from(after).toString('base64'));
         head = revision;
         if (loseContent) throw new Error('lost response with secret');
         return Response.json({
-          content: { sha: blob(after) },
+          content: { sha: wrongWriteBlob ? unexpectedBlob : candidateBlob },
           commit: { sha: revision },
         });
       }
@@ -189,11 +190,12 @@ function fixture() {
         },
       });
     if (path === '/contents/src/date-policy.ts') {
-      const bytes = url.searchParams.get('ref') === base ? before : after;
+      const original = url.searchParams.get('ref') === base;
+      const bytes = original || wrongBytes ? before : after;
       return Response.json({
         type: 'file',
         path: 'src/date-policy.ts',
-        sha: blob(bytes),
+        sha: original ? originalBlob : candidateBlob,
         encoding: 'base64',
         content: Buffer.from(bytes).toString('base64'),
       });
@@ -202,7 +204,7 @@ function fixture() {
       const file = {
         filename: 'src/date-policy.ts',
         status: 'modified',
-        sha: blob(after),
+        sha: wrongDiffBlob ? unexpectedBlob : candidateBlob,
         additions: 1,
         deletions: 1,
         changes: 2,
@@ -246,6 +248,9 @@ function fixture() {
       existing?: boolean;
       loseContent?: boolean;
       losePr?: boolean;
+      wrongWriteBlob?: boolean;
+      wrongDiffBlob?: boolean;
+      wrongBytes?: boolean;
       approval?: string;
     }) => {
       pending = value.pending ?? pending;
@@ -254,6 +259,9 @@ function fixture() {
       malformed = value.malformed ?? malformed;
       loseContent = value.loseContent ?? loseContent;
       losePr = value.losePr ?? losePr;
+      wrongWriteBlob = value.wrongWriteBlob ?? wrongWriteBlob;
+      wrongDiffBlob = value.wrongDiffBlob ?? wrongDiffBlob;
+      wrongBytes = value.wrongBytes ?? wrongBytes;
       approval = value.approval ?? approval;
       if (value.existing) head = revision;
     },
@@ -344,7 +352,15 @@ test.each(['loseContent', 'losePr'] as const)(
   },
 );
 
-test.each(['existing', 'multi', 'unrelated', 'malformed'] as const)(
+test.each([
+  'existing',
+  'multi',
+  'unrelated',
+  'malformed',
+  'wrongWriteBlob',
+  'wrongDiffBlob',
+  'wrongBytes',
+] as const)(
   'rejects %s evidence and never publishes unvetted PR',
   async (key) => {
     const f = fixture();

@@ -1,5 +1,6 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 
 const eventSchema = z
@@ -15,6 +16,18 @@ const eventSchema = z
     requestedMs: z.number().positive().optional(),
   })
   .loose();
+
+export function verifyRunFile(path: string) {
+  const file = pathToFileURL(realpathSync(path));
+  if (!statSync(file).isFile()) throw new Error('Select a run evidence file.');
+  try {
+    return verifyRunLog(readFileSync(file, 'utf8'));
+  } catch (error) {
+    if (error instanceof SyntaxError)
+      throw new Error('Run evidence contains invalid JSON.', { cause: error });
+    throw error;
+  }
+}
 
 export function makeRunLogger(folder: string, sessionId: string) {
   let sequence = 0;

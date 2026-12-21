@@ -1,8 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { makeRunLogger, verifyRunLog } from '../src/run-evidence.ts';
+import {
+  makeRunLogger,
+  verifyRunFile,
+  verifyRunLog,
+} from '../src/run-evidence.ts';
 
 test('verifies real development receipts and rejects inconsistent or duplicate events', () => {
   const folder = mkdtempSync(join(tmpdir(), 'nightwatch-log-test-'));
@@ -43,6 +47,24 @@ test('verifies real development receipts and rejects inconsistent or duplicate e
     expect(() =>
       verifyRunLog(source.replace('session.finished', 'session.interrupted')),
     ).toThrow('successful completion');
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test('run verification accepts a regular log file and reports invalid JSON safely', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'nightwatch-log-path-'));
+  try {
+    const log = makeRunLogger(folder, 'log-path-test');
+    log.record('session.started', { mode: 'live-trial' });
+    log.record('session.finished');
+    const path = join(folder, 'events.jsonl');
+    expect(verifyRunFile(path)).toMatchObject({ mode: 'live-trial' });
+    expect(() => verifyRunFile(folder)).toThrow('Select a run evidence file.');
+    writeFileSync(path, 'Invalid example log content');
+    expect(() => verifyRunFile(path)).toThrow(
+      'Run evidence contains invalid JSON.',
+    );
   } finally {
     rmSync(folder, { recursive: true });
   }

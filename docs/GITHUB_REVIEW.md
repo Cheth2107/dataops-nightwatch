@@ -52,7 +52,8 @@ API version `2022-11-28`, redirect rejection and a 10-second request timeout.
 - `GET .../git/ref/heads/{base-or-candidate}` checks the exact ref/commit.
 - `GET .../commits/{sha}` checks the recorded commit and candidate parent.
 - `GET .../contents/src/date-policy.ts?ref={sha}` verifies exact before/after
-  bytes and Git blob object ID.
+  bytes. The GitHub-reported blob ID links that content to the write receipt
+  and candidate diff.
 - `POST .../git/refs` creates `refs/heads/nightwatch-{identity}` at the recorded
   revision (the documented Git references creation API, not a branch command).
 - `PUT .../contents/src/date-policy.ts` supplies the base64 approved bytes,

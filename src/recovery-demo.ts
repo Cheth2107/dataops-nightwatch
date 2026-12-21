@@ -83,25 +83,26 @@ async function runPhase(
   const lines = createInterface({ input: child.stdout });
   const timeout = setTimeout(() => child.kill('SIGKILL'), deadline);
   try {
-    for await (const line of lines) {
-      const receipt = marker.safeParse(JSON.parse(line));
-      if (!receipt.success) throw new Error('Invalid recovery child receipt');
-      let stop: string | null = null;
-      if (phase === 'pause') {
-        if (receipt.data.status !== 'WAITING')
-          throw new Error('Diagnostic checkpoint was not reached');
-        stop = new Date().toISOString();
-        if (!child.kill('SIGKILL')) throw new Error('Failed to stop the child');
-      }
-      const [exitCode, signal] = await exit;
-      if (phase === 'resume' && exitCode !== 0)
-        throw new Error('Resume child failed');
-      if (phase === 'pause' && exitCode === 0)
-        throw new Error('Paused child exited without interruption');
-      return { ...receipt.data, stop, exitCode, signal };
+    const first = await lines[Symbol.asyncIterator]().next();
+    if (first.done) {
+      await exit;
+      throw new Error('Recovery child exited before returning a receipt');
     }
-    await exit;
-    throw new Error('Recovery child exited before returning a receipt');
+    const receipt = marker.safeParse(JSON.parse(first.value));
+    if (!receipt.success) throw new Error('Invalid recovery child receipt');
+    let stop: string | null = null;
+    if (phase === 'pause') {
+      if (receipt.data.status !== 'WAITING')
+        throw new Error('Diagnostic checkpoint was not reached');
+      stop = new Date().toISOString();
+      if (!child.kill('SIGKILL')) throw new Error('Failed to stop the child');
+    }
+    const [exitCode, signal] = await exit;
+    if (phase === 'resume' && exitCode !== 0)
+      throw new Error('Resume child failed');
+    if (phase === 'pause' && exitCode === 0)
+      throw new Error('Paused child exited without interruption');
+    return { ...receipt.data, stop, exitCode, signal };
   } finally {
     clearTimeout(timeout);
     lines.close();

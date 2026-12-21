@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
+import { openDatabase } from '../src/database.ts';
 import { batchSchema, calendarDate, generateBatch } from '../src/synthetic.ts';
 import type { Batch } from '../src/synthetic.ts';
 import { openWarehouse, runBatch } from '../src/warehouse.ts';
@@ -20,6 +21,20 @@ function warehouse(path = ':memory:') {
 function count(db: ReturnType<typeof openWarehouse>, table: string): number {
   return Number(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.['n']);
 }
+
+test('database arguments open filesystem filenames and preserve read-only access', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'nightwatch-db-path-'));
+  folders.push(folder);
+  const path = join(folder, 'local warehouse.sqlite');
+  runBatch(warehouse(path), generateBatch(42, 0));
+  const readOnly = openDatabase(path, { readOnly: true });
+  databases.push(readOnly);
+  expect(count(readOnly, 'orders')).toBe(4);
+  expect(() => readOnly.exec('DELETE FROM orders')).toThrow(/readonly/i);
+  expect(() => openWarehouse('file:warehouse.sqlite')).toThrow(
+    'filesystem path',
+  );
+});
 
 test('generation is deterministic, bounded, seed-sensitive and coherent across arrivals', () => {
   expect(generateBatch(42, 0)).toEqual(generateBatch(42, 0));

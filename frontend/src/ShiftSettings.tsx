@@ -114,6 +114,7 @@ export function ShiftSettingsForm() {
           </fieldset>
           <div>
             <button
+              type="submit"
               className="control"
               disabled={saving || !settings.scenarios.length}
             >

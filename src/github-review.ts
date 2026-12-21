@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { oldDeclaration, policyPath, reviewReceipt } from './remediation.ts';
@@ -19,11 +18,6 @@ const branchName = z
   .max(100);
 const original = `/** The only runtime-remediation source scope: this declaration's literal. */\n${oldDeclaration}\n`;
 const candidate = original.replace("= 'v1-only'", "= 'v1-and-v2-slash-iso'");
-const blob = (text: string) =>
-  createHash('sha1')
-    .update(`blob ${Buffer.byteLength(text)}\0`)
-    .update(text)
-    .digest('hex');
 const reference = z.object({
   ref: z.string(),
   object: z.object({ type: z.literal('commit'), sha }),
@@ -169,10 +163,7 @@ export class GitHubReview {
     const file = content.parse(
       await this.api(`/contents/${policyPath}?ref=${revision}`),
     );
-    if (
-      file.sha !== blob(expected) ||
-      Buffer.from(file.content, 'base64').toString('utf8') !== expected
-    )
+    if (!Buffer.from(file.content, 'base64').equals(Buffer.from(expected)))
       throw new Error('Unexpected bytes');
     return file.sha;
   }
@@ -228,7 +219,11 @@ export class GitHubReview {
     await this.file(c.trustedRevision, original);
     return current;
   }
-  private async validateCandidate(revision: string, branch: string) {
+  private async validateCandidate(
+    revision: string,
+    branch: string,
+    writtenBlob?: string,
+  ) {
     const base = this.config.trustedRevision;
     const item = commit.parse(await this.api(`/commits/${revision}`));
     if (
@@ -259,12 +254,13 @@ export class GitHubReview {
           .length(1),
       })
       .parse(await this.api(`/compare/${base}...${revision}`));
+    const candidateBlob = await this.file(revision, candidate);
     if (
       diff.commits[0]?.sha !== revision ||
-      diff.files[0]?.sha !== blob(candidate)
+      diff.files[0]?.sha !== candidateBlob ||
+      (writtenBlob !== undefined && writtenBlob !== candidateBlob)
     )
       throw new Error('Wrong diff');
-    await this.file(revision, candidate);
     if ((await this.head(branch)) !== revision) throw new Error('Head moved');
   }
   async publish(
@@ -341,7 +337,7 @@ export class GitHubReview {
           throw new Error('Ref checkpoint failed');
       }
       if (!head) throw new Error('Ambiguous branch checkpoint');
-      let wroteContent = false;
+      let writtenBlob: string | undefined;
       if (head === this.config.trustedRevision) {
         if (attempt['stage'] !== 'REF_INTENT')
           throw new Error('Ambiguous content checkpoint');
@@ -359,18 +355,16 @@ export class GitHubReview {
             }),
           );
         head = result.commit.sha;
-        wroteContent = true;
-        if (result.content.sha !== blob(candidate))
-          throw new Error('Wrong write receipt');
+        writtenBlob = result.content.sha;
       }
       if (
-        !wroteContent &&
+        writtenBlob === undefined &&
         !['CONTENT_INTENT', 'PR_INTENT', 'PUBLISHED'].includes(
           String(attempt['stage']),
         )
       )
         throw new Error('Unexpected stage');
-      await this.validateCandidate(head, branch);
+      await this.validateCandidate(head, branch, writtenBlob);
       if (attempt['candidate'] && attempt['candidate'] !== head)
         throw new Error('Candidate changed');
       this.save(identity, 'PR_INTENT', { revision: head }, head);

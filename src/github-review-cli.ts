@@ -1,4 +1,5 @@
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
+import { openDatabase } from './database.ts';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
@@ -107,7 +108,7 @@ async function main() {
     throw new Error(
       'Pass --db and --revision with the validated candidate base.',
     );
-  const db = new DatabaseSync(values.db);
+  const db = openDatabase(values.db);
   try {
     const result = await githubReviewCli(
       values.write ? [...positionals, '--write'] : positionals,

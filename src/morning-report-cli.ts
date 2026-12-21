@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
+import { openDatabase } from './database.ts';
 import {
   collectMorningReport,
   reportHtml,
@@ -21,7 +21,7 @@ if (!values.db) {
   process.exit(2);
 }
 
-const db = new DatabaseSync(values.db, { readOnly: true });
+const db = openDatabase(values.db, { readOnly: true });
 try {
   const report = collectMorningReport(db);
   mkdirSync(values.out, { recursive: true });

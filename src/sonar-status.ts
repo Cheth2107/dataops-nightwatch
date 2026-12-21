@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { DatabaseSync } from 'node:sqlite';
+import { openDatabase } from './database.ts';
 import { readSonarQuality, saveSonarAssessment } from './sonar-quality.ts';
 
 const { values } = parseArgs({
@@ -28,7 +28,7 @@ const target = {
 };
 const assessment = await readSonarQuality(target);
 if (values.db) {
-  const db = new DatabaseSync(values.db);
+  const db = openDatabase(values.db);
   try {
     saveSonarAssessment(db, target, assessment);
   } finally {
