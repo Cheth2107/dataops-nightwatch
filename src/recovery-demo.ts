@@ -62,7 +62,7 @@ async function runChild(
   }
 }
 
-async function runPhase(
+export async function runRecoveryPhase(
   phase: 'pause' | 'resume',
   path: string,
   testOnly: boolean,
@@ -163,9 +163,19 @@ export async function runRecoveryDemo(
   mkdirSync(runsDirectory, { recursive: true });
   const folder = mkdtempSync(join(runsDirectory, 'recovery-'));
   const database = join(folder, 'nightwatch.sqlite');
-  const interrupted = await runPhase('pause', database, testOnly, deadline);
+  const interrupted = await runRecoveryPhase(
+    'pause',
+    database,
+    testOnly,
+    deadline,
+  );
   const before = snapshot(database);
-  const resumed = await runPhase('resume', database, testOnly, deadline);
+  const resumed = await runRecoveryPhase(
+    'resume',
+    database,
+    testOnly,
+    deadline,
+  );
   const after = snapshot(database);
   const verified =
     before.diagnosis === 1 &&

@@ -65,6 +65,8 @@ test('run verification accepts a regular log file and reports invalid JSON safel
     expect(() => verifyRunFile(path)).toThrow(
       'Run evidence contains invalid JSON.',
     );
+    writeFileSync(path, JSON.stringify({ action: 'session.started' }));
+    expect(() => verifyRunFile(path)).toThrow('sessionId');
   } finally {
     rmSync(folder, { recursive: true });
   }
