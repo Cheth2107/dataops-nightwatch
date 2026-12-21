@@ -16,7 +16,7 @@ import { NightWatchScheduler } from './nightwatch-schedule.ts';
 import { makeRunLogger, verifyRunLog } from './run-evidence.ts';
 import { developmentProvider } from './scripted-provider.ts';
 import { readShiftSettings } from './shift-settings.ts';
-import { assertLiveModelReady } from './live-model.ts';
+import { assertLiveModelReady, liveModelConfiguration } from './live-model.ts';
 import { readSonarQuality, saveSonarAssessment } from './sonar-quality.ts';
 import { openWarehouse } from './warehouse.ts';
 
@@ -41,6 +41,7 @@ export async function runNightshift(
       'publish-drafts': { type: 'boolean' },
       'sonar-revision': { type: 'string' },
       'smoke-seconds': { type: 'string' },
+      trial: { type: 'boolean' },
       verify: { type: 'string' },
     },
   });
@@ -56,15 +57,25 @@ export async function runNightshift(
   }
   const settings = readShiftSettings(settingsFile);
   const development = values['smoke-seconds'] !== undefined;
+  const trial = values.trial === true;
+  if (trial && (development || values['duration-hours'] !== undefined))
+    throw new Error(
+      'Trial mode runs for 30 minutes and sets its own duration.',
+    );
+  if (values['publish-drafts'] && (development || trial))
+    throw new Error('Development smoke and trial modes cannot publish drafts.');
   const durationMs = development
     ? z.coerce.number().int().min(2).max(30).parse(values['smoke-seconds']) *
       1000
-    : z.coerce
-        .number()
-        .int()
-        .min(6)
-        .max(24)
-        .parse(values['duration-hours'] ?? settings.durationHours) * 3_600_000;
+    : trial
+      ? 30 * 60_000
+      : z.coerce
+          .number()
+          .int()
+          .min(6)
+          .max(24)
+          .parse(values['duration-hours'] ?? settings.durationHours) *
+        3_600_000;
   const intervalMs = development
     ? 800
     : z.coerce
@@ -81,28 +92,34 @@ export async function runNightshift(
     .parse(
       values['max-model-calls'] ?? (Math.ceil(durationMs / intervalMs) + 1) * 5,
     );
-  const model = development
-    ? developmentProvider.id
-    : (await assertLiveModelReady()).model;
-  if (values['publish-drafts']) {
-    if (development)
-      throw new Error('Development smoke mode cannot publish drafts.');
-    reviewConfiguration('');
-  }
+  const configuration = development ? undefined : liveModelConfiguration();
+  if (trial && configuration?.kind !== 'ollama')
+    throw new Error('Trial mode requires a local Ollama model.');
+  const model = configuration
+    ? (await assertLiveModelReady(configuration)).model
+    : developmentProvider.id;
+  if (values['publish-drafts']) reviewConfiguration('');
   const sonarRevision = values['sonar-revision'];
   const sonarProject = process.env['SONAR_PROJECT_KEY'];
   const sonarOrigin = process.env['SONAR_HOST_URL'];
   const sonarToken = process.env['SONAR_READ_TOKEN'];
   if (
     sonarRevision &&
-    (development || !sonarProject || !/^[a-f0-9]{40}$/.test(sonarRevision))
+    (development ||
+      trial ||
+      !sonarProject ||
+      !/^[a-f0-9]{40}$/.test(sonarRevision))
   )
     throw new Error(
       'Sonar report collection requires a live shift, SONAR_PROJECT_KEY, and a full commit SHA.',
     );
 
   const id = randomUUID();
-  const mode = development ? 'development-smoke' : 'live';
+  const mode = development
+    ? 'development-smoke'
+    : trial
+      ? 'live-trial'
+      : 'live';
   const folder = join(runsDirectory, `${mode}-${id}`);
   mkdirSync(folder, { recursive: true });
   const database = join(folder, 'nightwatch.sqlite');
@@ -124,16 +141,13 @@ export async function runNightshift(
   let latestHandoff = 0;
   let completed = 0;
   try {
-    const watch = new NightWatch(
-      db,
-      development
-        ? {
-            testProvider: developmentProvider,
-            remediation: async () => 'DISABLED',
-            maxModelCalls,
-          }
-        : { maxModelCalls },
-    );
+    const watch = new NightWatch(db, {
+      maxModelCalls,
+      ...(development ? { testProvider: developmentProvider } : {}),
+      ...(development || trial
+        ? { remediation: async () => 'DISABLED' as const }
+        : {}),
+    });
     const scheduler = new NightWatchScheduler(db, watch, settings);
     while (!stop.aborted && logger.elapsed() < durationMs) {
       const runId = await scheduler.tick(intervalMs);

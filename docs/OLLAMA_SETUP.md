@@ -65,6 +65,15 @@ npm run recovery:demo
 
 Check the report for decisions from all five specialists. The recovery command
 writes a separate `recovery-evidence.json` with the model, the checkpoint before
-the stop, and the decisions after resume. For the qualifying run, follow the
-[overnight instructions](OVERNIGHT_RUN.md) and leave Ollama running for the
-full shift.
+the stop, and the decisions after resume.
+
+## Run a 30-minute trial
+
+```powershell
+npm run nightshift -- --trial --interval-minutes 10
+```
+
+The runner uses the local model for 30 real minutes and writes its evidence and
+morning report to the printed `runs/live-trial-…` folder. Trial mode disables
+Tirion proposals, GitHub draft publishing, and SonarQube collection. Use the
+[overnight instructions](OVERNIGHT_RUN.md) for the qualifying shift.

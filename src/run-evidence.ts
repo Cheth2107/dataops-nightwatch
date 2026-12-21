@@ -10,7 +10,7 @@ const eventSchema = z
     elapsedMs: z.number().nonnegative(),
     action: z.string().min(1),
     runId: z.string().optional(),
-    mode: z.enum(['live', 'development-smoke']).optional(),
+    mode: z.enum(['live', 'live-trial', 'development-smoke']).optional(),
     intervalMs: z.number().positive().optional(),
     requestedMs: z.number().positive().optional(),
   })
