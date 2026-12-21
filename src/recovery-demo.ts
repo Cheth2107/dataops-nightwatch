@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import { IncidentService } from './incidents.ts';
@@ -148,12 +148,20 @@ async function main() {
     throw new Error(
       'Use --scripted for a test-only model or no arguments for live mode',
     );
-  const testOnly = mode === '--scripted';
+  const result = await runRecoveryDemo(mode === '--scripted');
+  console.log(JSON.stringify(result));
+  if (!result.verified) process.exitCode = 1;
+}
+
+export async function runRecoveryDemo(
+  testOnly: boolean,
+  runsDirectory = 'runs',
+) {
   const model = testOnly ? undefined : await assertLiveModelReady();
   const deadline =
     model?.kind === 'ollama' ? localTimeouts.workflow + 15_000 : 115_000;
-  mkdirSync('runs', { recursive: true });
-  const folder = mkdtempSync(join('runs', 'recovery-'));
+  mkdirSync(runsDirectory, { recursive: true });
+  const folder = mkdtempSync(join(runsDirectory, 'recovery-'));
   const database = join(folder, 'nightwatch.sqlite');
   const interrupted = await runPhase('pause', database, testOnly, deadline);
   const before = snapshot(database);
@@ -182,13 +190,13 @@ async function main() {
     join(folder, 'recovery-evidence.json'),
     JSON.stringify(evidence, null, 2),
   );
-  console.log(JSON.stringify({ folder, verified }));
-  if (!verified) process.exitCode = 1;
+  return { folder, verified };
 }
 
-main().catch((error: unknown) => {
-  console.error(
-    error instanceof Error ? error.message : 'Recovery demonstration failed',
-  );
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  main().catch((error: unknown) => {
+    console.error(
+      error instanceof Error ? error.message : 'Recovery demonstration failed',
+    );
+    process.exitCode = 1;
+  });

@@ -1,5 +1,5 @@
-import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
 
 /** Open a filesystem path or the explicit in-memory database. */
 export function openDatabase(
@@ -10,6 +10,6 @@ export function openDatabase(
   if (!path.trim() || path.includes('\0') || /^file:/i.test(path))
     throw new Error('Provide a SQLite filesystem path.');
 
-  // An absolute filesystem path cannot be interpreted as a SQLite URI.
-  return new DatabaseSync(resolve(path), options);
+  // Pass a file URL object so SQLite receives a filesystem path.
+  return new DatabaseSync(pathToFileURL(path), options);
 }
