@@ -16,6 +16,7 @@ import { NightWatchScheduler } from './nightwatch-schedule.ts';
 import { makeRunLogger, verifyRunLog } from './run-evidence.ts';
 import { developmentProvider } from './scripted-provider.ts';
 import { readShiftSettings } from './shift-settings.ts';
+import { assertLiveModelReady } from './live-model.ts';
 import { readSonarQuality, saveSonarAssessment } from './sonar-quality.ts';
 import { openWarehouse } from './warehouse.ts';
 
@@ -80,8 +81,9 @@ export async function runNightshift(
     .parse(
       values['max-model-calls'] ?? (Math.ceil(durationMs / intervalMs) + 1) * 5,
     );
-  if (!development && !process.env['OPENAI_API_KEY']?.trim())
-    throw new Error('Configure OPENAI_API_KEY before starting a live shift');
+  const model = development
+    ? developmentProvider.id
+    : (await assertLiveModelReady()).model;
   if (values['publish-drafts']) {
     if (development)
       throw new Error('Development smoke mode cannot publish drafts.');
@@ -113,10 +115,11 @@ export async function runNightshift(
     intervalMs,
     maxAgentCallsPerEpoch: 5,
     maxModelCalls,
+    model,
     retryLimit: settings.retryLimit,
     scenarios: settings.scenarios,
   });
-  console.log(JSON.stringify({ sessionId: id, folder, database, mode }));
+  console.log(JSON.stringify({ sessionId: id, folder, database, mode, model }));
 
   let latestHandoff = 0;
   let completed = 0;
@@ -206,6 +209,7 @@ export async function runNightshift(
     const session = {
       id,
       mode,
+      model,
       startedAt: started.timestamp,
       endedAt: ended.timestamp,
       elapsedMs: ended.elapsedMs,

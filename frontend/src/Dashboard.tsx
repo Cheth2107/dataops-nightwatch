@@ -888,7 +888,10 @@ export function Dashboard() {
                       <strong>{snapshot.configuration.database}</strong>
                     </div>
                     {[
-                      ['OpenAI model', snapshot.configuration.modelConfigured],
+                      [
+                        snapshot.configuration.model ?? 'Omega model',
+                        snapshot.configuration.modelConfigured,
+                      ],
                       [
                         'Tirion worker',
                         snapshot.configuration.tirionConfigured,

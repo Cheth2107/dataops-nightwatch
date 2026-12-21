@@ -79,8 +79,9 @@ replay, exhaustion, later clean arrival and redaction.
 
 ## Scheduled Omega demonstration
 
-Set `OPENAI_API_KEY` in the ignored local `.env`, then run two scheduled
-synthetic epochs:
+Configure [local Ollama with Qwen 2.5 7B](docs/OLLAMA_SETUP.md) or set
+`OPENAI_API_KEY` in the ignored local `.env`, then run two scheduled synthetic
+epochs:
 
 ```sh
 npm run omega:demo -- live nightwatch.sqlite 1000 2

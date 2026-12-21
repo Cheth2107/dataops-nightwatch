@@ -8,6 +8,7 @@ coverage/
 *.tsbuildinfo
 .tirion/
 .omega/
+.ollama/
 .agents/
 *.sqlite
 *.sqlite-shm

@@ -14,6 +14,7 @@ export function budgetModel(
   run: string,
   limit: number,
   scripted: boolean,
+  maxOutputTokens = 180,
 ): ModelProvider {
   db.exec(`CREATE TABLE IF NOT EXISTS nw_model_calls (
     call_id INTEGER PRIMARY KEY, run TEXT NOT NULL, model TEXT NOT NULL,
@@ -48,7 +49,7 @@ export function budgetModel(
       try {
         const result = await provider.generate({
           ...request,
-          maxOutputTokens: 180,
+          maxOutputTokens,
         });
         const cost = result.usage?.providerReportedCost;
         finish.run(

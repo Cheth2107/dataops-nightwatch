@@ -6,11 +6,9 @@ of a qualifying run. No live provider run is implied by offline checks.
 ## Run
 
 Use Node.js 22.18+ with the project's existing dependencies installed. Configure
-runtime OpenAI credentials in your local `.env` before deliberately running live;
-never commit that file. Set `OPENAI_API_KEY` in the runtime environment; the default
-model is `openai:gpt-4o-mini`. No key is read during deterministic tests.
-`NightWatch` constructs its default OpenAI provider and
-reads configuration only at runtime. Inject `testProvider` into its constructor
+[local Ollama](OLLAMA_SETUP.md) or set `OPENAI_API_KEY` in your ignored local
+`.env` for OpenAI. The default model is `openai:gpt-4o-mini`. NightWatch reads
+provider configuration at runtime. Inject `testProvider` into its constructor
 for offline workflow tests; the scheduler accepts an injected workflow instance.
 The database's parent directory must already exist.
 
@@ -23,7 +21,8 @@ Replace `<runId>` with an actual stored/printed workflow identity, not a scenari
 name. Live mode permits 1–10 epochs and intervals of 1–10000 milliseconds; model
 latency is additional. It exits after that bounded count, or on the first error.
 The short demonstration is separate from the [six-hour run](OVERNIGHT_RUN.md).
-The live command makes real model calls and may incur provider charges. The CLI
+The live command makes real model calls. OpenAI calls may incur provider charges.
+The CLI
 prints generated run identities/counts, never caught exceptions or credentials.
 
 ## Schedule and recovery
@@ -73,13 +72,14 @@ All lifecycle names are typed; VERIFIED and PR_CREATED are not falsely emitted.
 Model recommendations are advisory. The optional [Tirion worker](REMEDIATION.md)
 can prepare and validate the one allowed date-policy proposal. Data, configuration
 and unrecovered outages escalate. Observed recovered transients resolve.
-Agents have one model turn, 180 output
-tokens, no tools, no retries, 20-second step and 110-second workflow limits.
+Agents have one model turn, no tools and no retries. OpenAI has a 180-token
+output limit, a 20-second step limit and a 110-second workflow limit. Ollama
+allows 320 output tokens, 100 seconds per step and 560 seconds per workflow.
 
 The installed `@future-agi/omega` 1.5.0 package is a CLI distribution without an
 SDK export declaration. The verified programmatic workflow, provider and scheduling
 APIs are exported by `@future-agi/omega-core` 1.5.0; no `@omega` imports are used.
 The scheduling planner computes due epochs; the local CLI drives it and SQLite
 persists the dispatch state. This is not an external Omega daemon or an exactly-once
-model billing guarantee. Automated tests use explicitly injected scripted providers
-through the real Omega workflow; no live provider verification was performed.
+model billing guarantee. Automated tests exercise the real workflow with
+scripted providers and a test Ollama endpoint.

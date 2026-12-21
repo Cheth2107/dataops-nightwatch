@@ -4,7 +4,6 @@ import {
   AgentWorkflowRunner,
   OmegaRuntime,
   ProviderRegistry,
-  createProviderFromModel,
   defineWorkflow,
 } from '@future-agi/omega-core';
 import type {
@@ -18,6 +17,11 @@ import type { RemediationOutcome } from './remediation.ts';
 import { budgetModel } from './model-budget.ts';
 import { IncidentService } from './incidents.ts';
 import type { Incident } from './incidents.ts';
+import {
+  createLiveModel,
+  liveModelConfiguration,
+  localTimeouts,
+} from './live-model.ts';
 
 export const specialists = [
   'Monitoring',
@@ -68,6 +72,13 @@ const decision = z
       .optional(),
   })
   .strict();
+const jsonObject = z.record(z.string(), z.json());
+const localDecisionSchema = jsonObject.parse(
+  z.toJSONSchema(decision.omit({ diagnosis: true })),
+);
+const localDiagnosisSchema = jsonObject.parse(
+  z.toJSONSchema(decision.required({ diagnosis: true })),
+);
 export const handoffSchema = z.object({
   run: z.string(),
   incident: z.number().int(),
@@ -278,21 +289,16 @@ export class NightWatch {
       remediationPolicy(incident) === 'resolved' ? 'RESOLVED' : 'ESCALATED',
     ];
     try {
-      const model =
-        this.testProvider?.id ??
-        z
-          .string()
-          .regex(/^openai:[A-Za-z0-9_.-]+$/)
-          .parse(process.env['OMEGA_MODEL'] ?? 'openai:gpt-4o-mini');
+      const configuration = this.testProvider
+        ? undefined
+        : liveModelConfiguration();
+      const localModel = configuration?.kind === 'ollama';
       const provider =
         this.testProvider ??
-        createProviderFromModel(model, {
-          env: { OPENAI_API_KEY: process.env['OPENAI_API_KEY'] },
-          providerDefaults: false,
-          retry: false,
-          timeoutMs: 10_000,
-          totalTimeoutMs: 15_000,
-        });
+        createLiveModel(configuration!, (agent) =>
+          agent === 'Diagnostic' ? localDiagnosisSchema : localDecisionSchema,
+        );
+      const model = provider.id;
       const providers = new ProviderRegistry().register(
         budgetModel(
           this.db,
@@ -300,6 +306,7 @@ export class NightWatch {
           run,
           this.maxModelCalls,
           Boolean(this.testProvider),
+          localModel ? 320 : 180,
         ),
       );
       const agents: AgentSpec[] = specialists.map((name) => ({
@@ -336,7 +343,7 @@ export class NightWatch {
           kind: 'agent' as const,
           config: {
             agentId: name,
-            timeoutMs: 20_000,
+            timeoutMs: localModel ? localTimeouts.step : 20_000,
             input: {
               ...sanitizedInput,
               previousDecision:
@@ -434,7 +441,9 @@ export class NightWatch {
           evidence: `incident_attempts:${incident.runId}:${incident.deliveryId}`,
         },
         sessionId: run,
-        signal: AbortSignal.timeout(110_000),
+        signal: AbortSignal.timeout(
+          localModel ? localTimeouts.workflow : 110_000,
+        ),
       };
       const result = last
         ? await runner.resume(wrapper.workflow, input, {

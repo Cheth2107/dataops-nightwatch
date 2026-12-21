@@ -1,7 +1,8 @@
 # Overnight operation
 
-1. Configure the chosen Omega model in the ignored local `.env`. For bounded
-   Tirion proposals, configure the CLI separately and use its absolute path.
+1. Configure [local Ollama](OLLAMA_SETUP.md) or OpenAI for Omega in the ignored
+   local `.env`. For bounded Tirion proposals, configure the CLI separately and
+   use its absolute path.
 2. Verify the installation with `npm run check`. Exercise the local scheduler
    and report separately using `npm run nightshift -- --smoke-seconds 4`.
 3. Before a qualifying run, approve the actual duration, model budget and GitHub

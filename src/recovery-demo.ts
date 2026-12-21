@@ -13,6 +13,7 @@ import { runScenario } from './scenarios.ts';
 import { developmentProvider } from './scripted-provider.ts';
 import { generateBatch } from './synthetic.ts';
 import { openWarehouse, runBatch } from './warehouse.ts';
+import { assertLiveModelReady, localTimeouts } from './live-model.ts';
 
 const runId = 'recovery-demo';
 const marker = z.object({
@@ -65,6 +66,7 @@ async function runPhase(
   phase: 'pause' | 'resume',
   path: string,
   testOnly: boolean,
+  deadline: number,
 ) {
   const child = spawn(
     process.execPath,
@@ -79,7 +81,7 @@ async function runPhase(
   );
   const exit = once(child, 'exit');
   const lines = createInterface({ input: child.stdout });
-  const timeout = setTimeout(() => child.kill('SIGKILL'), 115_000);
+  const timeout = setTimeout(() => child.kill('SIGKILL'), deadline);
   try {
     for await (const line of lines) {
       const receipt = marker.safeParse(JSON.parse(line));
@@ -146,14 +148,15 @@ async function main() {
       'Use --scripted for a test-only model or no arguments for live mode',
     );
   const testOnly = mode === '--scripted';
-  if (!testOnly && !process.env['OPENAI_API_KEY']?.trim())
-    throw new Error('Configure OPENAI_API_KEY before running live recovery');
+  const model = testOnly ? undefined : await assertLiveModelReady();
+  const deadline =
+    model?.kind === 'ollama' ? localTimeouts.workflow + 15_000 : 115_000;
   mkdirSync('runs', { recursive: true });
   const folder = mkdtempSync(join('runs', 'recovery-'));
   const database = join(folder, 'nightwatch.sqlite');
-  const interrupted = await runPhase('pause', database, testOnly);
+  const interrupted = await runPhase('pause', database, testOnly, deadline);
   const before = snapshot(database);
-  const resumed = await runPhase('resume', database, testOnly);
+  const resumed = await runPhase('resume', database, testOnly, deadline);
   const after = snapshot(database);
   const verified =
     before.diagnosis === 1 &&
@@ -166,7 +169,8 @@ async function main() {
     resumed.status === 'ESCALATED';
   const evidence = {
     runId,
-    provider: testOnly ? 'scripted-development-test' : 'live-openai',
+    provider: model ? `live-${model.kind}` : 'scripted-development-test',
+    ...(model ? { model: model.model } : {}),
     interrupted,
     before,
     resumed,

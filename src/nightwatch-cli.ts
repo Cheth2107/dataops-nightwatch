@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { NightWatchScheduler } from './nightwatch-schedule.ts';
 import { openWarehouse } from './warehouse.ts';
+import { assertLiveModelReady } from './live-model.ts';
 
 const usage =
   'Usage: nightwatch-cli.ts live <db> <intervalMs:1..10000> <epochs:1..10> | resume <db> <runId>';
@@ -26,8 +27,12 @@ async function main(): Promise<void> {
     (!argument || argument.length > 120 || count !== undefined)
   )
     throw new Error('Invalid run identity');
-  if (!process.env['OPENAI_API_KEY']?.trim()) {
-    console.error('Set OPENAI_API_KEY in your local .env for live Omega runs.');
+  try {
+    await assertLiveModelReady();
+  } catch (error) {
+    console.error(
+      error instanceof Error ? error.message : 'Live model unavailable.',
+    );
     process.exitCode = 2;
     return;
   }

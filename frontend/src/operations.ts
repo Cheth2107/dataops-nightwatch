@@ -1,6 +1,7 @@
 export interface Configuration {
   database: string;
   modelConfigured: boolean;
+  model: string | null;
   tirionConfigured: boolean;
   sonarConfigured: boolean;
   githubConfigured: boolean;

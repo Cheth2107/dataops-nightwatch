@@ -6,6 +6,7 @@ type Row = Record<string, SQLOutputValue>;
 export interface ReportSession {
   id: string;
   mode: string;
+  model?: string;
   startedAt: string;
   endedAt: string;
   elapsedMs: number;
@@ -297,6 +298,9 @@ export function reportMarkdown(report: MorningReport): string {
       ? [
           '',
           `Session ${report.session.id} · ${report.session.mode} · ${(report.session.elapsedMs / 60_000).toFixed(2)} elapsed minutes`,
+          ...(report.session.model
+            ? [`Omega model ${report.session.model}`]
+            : []),
           `Started ${report.session.startedAt}. Ended ${report.session.endedAt}.`,
           ...(report.session.interrupted
             ? ['This session was interrupted.']
@@ -415,7 +419,7 @@ th,td{text-align:left;padding:.75rem;border-bottom:1px solid #304865} .scroll{ov
 </style></head>
 <body><main>
 <h1>Morning report</h1><p class="timestamp">DataOps NightWatch · ${html(report.generatedAt)}</p>
-${report.session ? `<p class="timestamp">${html(report.session.mode)} · ${(report.session.elapsedMs / 60_000).toFixed(2)} elapsed minutes · ${html(report.session.startedAt)} to ${html(report.session.endedAt)}${report.session.interrupted ? ' · Interrupted' : ''}</p>` : ''}
+${report.session ? `<p class="timestamp">${html(report.session.mode)}${report.session.model ? ` · ${html(report.session.model)}` : ''} · ${(report.session.elapsedMs / 60_000).toFixed(2)} elapsed minutes · ${html(report.session.startedAt)} to ${html(report.session.endedAt)}${report.session.interrupted ? ' · Interrupted' : ''}</p>` : ''}
 <p>Good morning. Review overnight activity and incidents that still need attention.</p>
 <dl>
 <div><dt>Committed pipelines</dt><dd>${report.successfulPipelines}</dd></div>

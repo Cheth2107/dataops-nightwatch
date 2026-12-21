@@ -11,6 +11,7 @@ import { readOperations } from './operations.ts';
 import { generateBatch } from './synthetic.ts';
 import { openWarehouse, runBatch } from './warehouse.ts';
 import { scenarios } from './scenarios.ts';
+import { liveModelConfiguration } from './live-model.ts';
 import {
   readShiftSettings,
   saveShiftSettings,
@@ -84,9 +85,16 @@ export function createApp(
 
   app.get('/api/operations', (_request, response) => {
     response.set('Cache-Control', 'no-store');
+    let model: string | null = null;
+    try {
+      model = liveModelConfiguration().model;
+    } catch {
+      /* Configuration is incomplete. */
+    }
     const configuration = {
       database: basename(databasePath),
-      modelConfigured: Boolean(process.env['OPENAI_API_KEY']),
+      modelConfigured: model !== null,
+      model,
       tirionConfigured: Boolean(process.env['TIRION_EXECUTABLE']),
       sonarConfigured: Boolean(process.env['SONAR_PROJECT_KEY']),
       githubConfigured: Boolean(process.env['NIGHTWATCH_GITHUB_REPO']),
